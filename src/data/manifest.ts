@@ -20,7 +20,7 @@ export interface BundledDatasetSpec {
 const mapAssets = (files: string[]): RawScanAsset[] =>
   files.map((filename) => ({
     filename,
-    url: `/assets/aistudio/${filename}`,
+    url: `${import.meta.env.BASE_URL}assets/aistudio/${filename}`,
   }));
 
 /**
