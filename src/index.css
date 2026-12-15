@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f6f8fb;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  input[type="range"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision scanning-probe coordinate field background */
+.lab-grid-surface {
+  background-color: #f6f8fb;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.34) 0.9px, transparent 0.9px);
+  background-size: 24px 24px;
+}
+
+/* Deep obsidian instrument focal stage */
+.obsidian-stage {
+  background-color: #0b1221;
+  background-image:
+    radial-gradient(circle at 82% 18%, rgba(29, 78, 216, 0.24), transparent 46%),
+    radial-gradient(circle at 12% 88%, rgba(217, 119, 6, 0.14), transparent 42%);
+}
