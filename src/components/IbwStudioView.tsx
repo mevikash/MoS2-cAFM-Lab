@@ -166,7 +166,7 @@ export function IbwStudioView({
         <div className="space-y-6">
           <div className="space-y-3">
             <p className="kicker">
-              Paper Mouth · UC Merced ML-SPM Hackathon 3
+              Paper Mouth Presents:
             </p>
             <h1 className="text-3xl sm:text-[40px] font-medium tracking-[-0.015em] text-[#1A1A1A] leading-[1.14] max-w-[24ch]">
               c-AFM Defect-Induced Electronic States  in MoS₂
