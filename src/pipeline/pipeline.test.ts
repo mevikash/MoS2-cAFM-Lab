@@ -7,18 +7,22 @@ import {
   destripeHorizontal,
   detectDefectsDoG,
   detectInGapPeaks,
+  detectInGapWindows,
+  estimateSubGapWindowFromTerrace,
   extractAnnulusIVAndCNR,
   invertHotColormap,
   parseScanFilename,
   phaseCrossCorrelation2D,
   runCompletePipeline,
 } from './dsp';
+import { computeRadialProfileMap } from './radial';
 import {
   DEFAULT_PIPELINE_PARAMS,
   type AlignedBiasFrame,
   type BiasPairInput,
   type SpectrumPoint,
 } from './types';
+import { buildSessionJson } from '../utils/export';
 
 function makeGaussianImage(
   size: number,
@@ -492,4 +496,304 @@ test('computeMasterMaps masks shifted-out border strips using exact fovNm shifts
   const maps = computeMasterMaps(frames, fovNm);
   assert.equal(maps.std[16 * size + 30], 0, 'shifted-out border pixel should be masked to 0');
   assert.ok(maps.std[16 * size + 12] > 0.5, 'valid interior varying pixel should remain prominent');
+});
+
+test('extractAnnulusIVAndCNR reports per-defect Scan 1/2 repeat uncertainty', () => {
+  const size = 64;
+  const fovNm = 64;
+  const s1 = makeGaussianImage(size, [{ cx: 32, cy: 32, amp: 0.4, sigma: 3.5 }], 0.2);
+  const s2 = makeGaussianImage(size, [{ cx: 32, cy: 32, amp: 0.2, sigma: 3.5 }], 0.2);
+  const avg = new Float32Array(size * size);
+  for (let i = 0; i < avg.length; i++) avg[i] = 0.5 * (s1[i] + s2[i]);
+
+  const frame: AlignedBiasFrame = {
+    biasV: -0.4,
+    size,
+    raw1: s1,
+    raw2: s2,
+    aligned: avg,
+    alignedScan1: s1,
+    alignedScan2: s2,
+    drift: {
+      biasV: -0.4,
+      intraDxNm: 0,
+      intraDyNm: 0,
+      intraPeakQuality: 1,
+      repeatNoiseStd: 0,
+      cumDxNm: 0,
+      cumDyNm: 0,
+      interConfidence: 1,
+      interpolated: false,
+      registrationSource: 'current',
+    },
+  };
+  const { rawSpectrum } = extractAnnulusIVAndCNR(
+    [frame],
+    32,
+    32,
+    [{ id: 'D1', xPx: 32, yPx: 32 }],
+    'D1',
+    fovNm,
+    DEFAULT_PIPELINE_PARAMS
+  );
+  const pt = rawSpectrum[0];
+  assert.ok(pt.iDiffScan1 !== undefined && pt.iDiffScan2 !== undefined && pt.repeatErr !== undefined);
+  assert.ok(pt.iDiffScan1! > pt.iDiffScan2!, 'Scan 1 has stronger contrast than Scan 2');
+  const expectedErr = 0.5 * Math.abs(pt.iDiffScan1! - pt.iDiffScan2!);
+  assert.ok(Math.abs(pt.repeatErr! - expectedErr) < 1e-3);
+});
+
+test('extractAnnulusIVAndCNR flags local ±20 nA saturation without penalizing distant rail pixels', () => {
+  const size = 64;
+  const fovNm = 64;
+  const makePhysFrame = (biasV: number, satAtCore: boolean): AlignedBiasFrame => {
+    const phys = new Float32Array(size * size).fill(1.0);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const d = Math.hypot(x - 32, y - 32);
+        if (d <= 3) phys[y * size + x] = satAtCore ? 20.0 : 5.0;
+        if (!satAtCore && x < 4 && y < 4) phys[y * size + x] = 20.0; // distant pixel
+      }
+    }
+    const norm = new Float32Array(size * size);
+    for (let i = 0; i < phys.length; i++) norm[i] = phys[i] / 20.0;
+    return {
+      biasV,
+      size,
+      raw1: norm,
+      raw2: norm,
+      aligned: norm,
+      physicalAlignedNa: phys,
+      isSaturated: true,
+      drift: {
+        biasV,
+        intraDxNm: 0,
+        intraDyNm: 0,
+        intraPeakQuality: 1,
+        repeatNoiseStd: 0,
+        cumDxNm: 0,
+        cumDyNm: 0,
+        interConfidence: 1,
+        interpolated: false,
+        registrationSource: 'current',
+      },
+    };
+  };
+  const { rawSpectrum } = extractAnnulusIVAndCNR(
+    [makePhysFrame(1.8, false), makePhysFrame(2.0, true)],
+    32,
+    32,
+    [{ id: 'D1', xPx: 32, yPx: 32 }],
+    'D1',
+    fovNm,
+    DEFAULT_PIPELINE_PARAMS
+  );
+  assert.equal(rawSpectrum[0].localSaturated, false, 'distant saturation should not flag defect locally');
+  assert.equal(rawSpectrum[0].reliable, true);
+  assert.equal(rawSpectrum[1].localSaturated, true, 'core saturation should flag defect locally');
+  assert.equal(rawSpectrum[1].reliable, false, 'locally saturated point should be marked unreliable');
+  assert.ok((rawSpectrum[1].coreSaturatedFraction ?? 0) > 0.2);
+});
+
+test('computeSavGolDerivative recovers exact quadratic derivative on non-uniform and masked grids', () => {
+  // I(V) = 0.5 * V^2 - 0.3 * V + 0.1  =>  dI/dV = V - 0.3
+  const voltages = [-2.0, -1.7, -1.1, -0.8, -0.2, 0.0, 0.5, 1.2, 1.9];
+  const values = voltages.map((v) => 0.5 * v * v - 0.3 * v + 0.1);
+  const { smoothed, derivative } = computeSavGolDerivative(voltages, values, 5);
+  for (let i = 0; i < voltages.length; i++) {
+    const v = voltages[i];
+    assert.ok(Math.abs(smoothed[i] - values[i]) < 1e-3, `smoothed mismatch at V=${v}`);
+    assert.ok(Math.abs(derivative[i] - (v - 0.3)) < 1e-3, `deriv mismatch at V=${v}: got ${derivative[i]}`);
+  }
+
+  // Corrupt one point and mask it out as saturated; local fit should still recover the smooth quadratic
+  const corrupt = [...values];
+  corrupt[4] = 99.0;
+  const mask = voltages.map((_, i) => i !== 4);
+  const resMasked = computeSavGolDerivative(voltages, corrupt, 5, mask);
+  assert.ok(Math.abs(resMasked.smoothed[4] - values[4]) < 1e-3, 'masked outlier should be interpolated');
+  assert.ok(Math.abs(resMasked.derivative[4] - (voltages[4] - 0.3)) < 1e-3, 'masked derivative should stay exact');
+});
+
+test('compareSweepHysteresis aligns shifted opposite sweeps, matches defects, and rejects FOV mismatch', async () => {
+  const { compareSweepHysteresis } = await import('./hysteresis');
+  const size = 64;
+  const fovNm = 64;
+  const biases = [-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5];
+
+  const makeSweep = (shiftX: number, hystOffset: number, ascending: boolean): BiasPairInput[] => {
+    const ordered = ascending ? [...biases] : [...biases].reverse();
+    return ordered.map((biasV, idx) => {
+      const amp = (biasV < 0 ? 0.35 : -0.35) + hystOffset;
+      const img = makeGaussianImage(size, [{ cx: 30 + shiftX, cy: 32, amp, sigma: 3.5 }], 0.5);
+      return {
+        biasV,
+        scan1: {
+          meta: { filename: `s_${idx * 2}.png`, url: '', scanIndex: idx * 2, biasV, scanOrderInBias: 1 },
+          size,
+          data: img,
+        },
+        scan2: null,
+      };
+    });
+  };
+
+  const sweepA = runCompletePipeline(makeSweep(0, 0, false), fovNm, DEFAULT_PIPELINE_PARAMS);
+  const sweepB = runCompletePipeline(makeSweep(4, 0.08, true), fovNm, DEFAULT_PIPELINE_PARAMS);
+  const cmp = compareSweepHysteresis(sweepA, sweepB);
+  assert.equal(cmp.compatible, true);
+  assert.ok(Math.abs(cmp.shiftDxNm - 4) < 1.0, `expected shiftDxNm~4, got ${cmp.shiftDxNm}`);
+  assert.equal(cmp.pairs.length, 1);
+  assert.ok(cmp.pairs[0].rmsHysteresis > 0.02, 'hysteresis offset should be measured');
+  assert.ok((cmp.pairs[0].pearsonR ?? 0) > 0.9, `expected high correlation, got ${cmp.pairs[0].pearsonR}`);
+
+  const smallFov = { ...sweepB, fovNm: 10 };
+  assert.equal(compareSweepHysteresis(sweepA, smallFov).compatible, false);
+});
+
+test('clusterSpectralEntities computes silhouette score for well-separated clusters', () => {
+  const feats = [
+    [0, 0],
+    [0.1, -0.1],
+    [-0.1, 0.1],
+    [10, 10],
+    [10.1, 9.9],
+    [9.9, 10.1],
+  ];
+  const res = clusterSpectralEntities(feats, 2);
+  assert.ok(res.silhouetteScore !== null && res.silhouetteScore > 0.9, `expected s > 0.9, got ${res.silhouetteScore}`);
+  assert.equal(clusterSpectralEntities(feats, 1).silhouetteScore, null);
+});
+
+test('estimateSubGapWindowFromTerrace and detectInGapWindows respect custom band-edge bounds', () => {
+  const voltages = Array.from({ length: 41 }, (_, i) => Number((-2.0 + i * 0.1).toFixed(1)));
+  // Diode-like terrace current with flat gap in [-1.2, +0.5] V
+  const terraceI = voltages.map((v) =>
+    v <= -1.3 ? -5 * (-v - 1.2) : v >= 0.6 ? 5 * (v - 0.5) : 0.02 * v
+  );
+  const [vMin, vMax] = estimateSubGapWindowFromTerrace(voltages, terraceI, -1.75, 0.9);
+  assert.ok(vMin <= -1.2 && vMin >= -1.5, `expected vMin near -1.3, got ${vMin}`);
+  assert.ok(vMax >= 0.5 && vMax <= 0.8, `expected vMax near +0.6, got ${vMax}`);
+
+  // Feature at +1.4 V is ignored under MoS2 default [-1.75, 0.90] but detected when window expands to +1.6 V
+  const spec: SpectrumPoint[] = voltages.map((v) => {
+    const isFeat = Math.abs(v - 1.4) <= 0.11;
+    return {
+      biasV: v,
+      iDefect: isFeat ? 2.0 : 0,
+      iBg: 0,
+      sigmaBg: 0.1,
+      iDiff: isFeat ? 2.0 : 0,
+      cnr: isFeat ? 4.0 : 0.2,
+      reliable: isFeat,
+      iDiffSmooth: isFeat ? 2.0 : 0,
+      dIdV: isFeat ? 2.0 : 0,
+      normConductance: 0,
+    };
+  });
+  assert.equal(detectInGapWindows(spec, 'nA', -1.75, 0.9).length, 0);
+  const wide = detectInGapWindows(spec, 'nA', -1.75, 1.6);
+  assert.ok(wide.length >= 1 && Math.abs(wide[0].peakV - 1.4) <= 0.15);
+});
+
+test('computeRadialProfileMap decreases monotonically for a centered Gaussian, respects overlap bounds, and supports delta subtraction', () => {
+  const size = 64;
+  const fovNm = 64; // 1 nm/px
+  const cx = 32;
+  const cy = 32;
+  const bgLevel = 0.25;
+  const blob = makeGaussianImage(size, [{ cx, cy, amp: 0.6, sigma: 6 }], bgLevel);
+
+  const makeFrame = (biasV: number, cumDxNm: number, cumDyNm: number, data = blob): AlignedBiasFrame => ({
+    biasV,
+    size,
+    raw1: data,
+    raw2: data,
+    aligned: data,
+    drift: {
+      biasV,
+      intraDxNm: 0,
+      intraDyNm: 0,
+      intraPeakQuality: 1,
+      repeatNoiseStd: 0,
+      cumDxNm,
+      cumDyNm,
+      interConfidence: 1,
+      interpolated: false,
+      registrationSource: 'current',
+    },
+  });
+
+  // Intentionally unsorted input biases to verify ascending sort
+  const frames = [makeFrame(1.0, 0, 0), makeFrame(-1.0, 0, 0)];
+  const defect = { id: 'D1', masterXPx: cx, masterYPx: cy };
+  const bins = 12;
+  const res = computeRadialProfileMap(frames, defect, fovNm, 24, bins);
+
+  assert.deepEqual(res.biasesV, [-1.0, 1.0]);
+  assert.equal(res.radiiNm.length, bins);
+  assert.equal(res.unit, 'norm');
+
+  // Row 0 (-1.0 V) should decrease monotonically with radius r
+  for (let b = 1; b < bins; b++) {
+    const prev = res.matrix[b - 1];
+    const curr = res.matrix[b];
+    assert.ok(Number.isFinite(prev) && Number.isFinite(curr));
+    assert.ok(prev >= curr - 1e-3, `expected monotonic decrease at bin ${b}: ${prev} -> ${curr}`);
+  }
+
+  // Delta subtraction using outer bins [18, 24] nm should bring outer bins near 0 while keeping core > 0
+  const delta = computeRadialProfileMap(frames, defect, fovNm, 24, bins, {
+    subtractBg: true,
+    bgInnerNm: 18,
+    bgOuterNm: 24,
+  });
+  assert.ok(delta.matrix[0] > 0.45, `expected strong positive core delta, got ${delta.matrix[0]}`);
+  assert.ok(Math.abs(delta.matrix[bins - 1]) < 0.02, `expected near-zero outer delta, got ${delta.matrix[bins - 1]}`);
+
+  // Shifted-out overlap bounds: defect near right edge (x=58) with cumDxNm=+20 shifts valid X to [0, 43]
+  const shiftedFrame = makeFrame(0.0, 20, 0);
+  const edgeDefect = { id: 'D_edge', masterXPx: 58, masterYPx: 32 };
+  const shifted = computeRadialProfileMap([shiftedFrame], edgeDefect, fovNm, 10, 10);
+  for (let b = 0; b < 10; b++) {
+    assert.ok(Number.isNaN(shifted.matrix[b]), `expected NaN for out-of-overlap bin ${b}, got ${shifted.matrix[b]}`);
+  }
+});
+
+test('buildSessionJson outputs valid JSON with params, defects, drift, and no raw Float32Array buffers', () => {
+  const size = 32;
+  const fovNm = 32;
+  const img = makeGaussianImage(size, [{ cx: 16, cy: 16, amp: 0.45, sigma: 2.5 }], 0.2);
+  const pairs: BiasPairInput[] = [-1.0, 0.0, 1.0].map((biasV, i) => ({
+    biasV,
+    scan1: {
+      meta: { filename: `f_${i}.png`, url: '', scanIndex: i, biasV, scanOrderInBias: 1 },
+      size,
+      data: img,
+    },
+    scan2: null,
+  }));
+  const params = { ...DEFAULT_PIPELINE_PARAMS, r1CoreNm: 2, r2InnerNm: 4, r3OuterNm: 8 };
+  const output = runCompletePipeline(pairs, fovNm, params, []);
+  const raw = buildSessionJson({
+    output,
+    datasetLabel: 'Test Stack',
+    activeSource: 'png',
+    params,
+    manualProbes: [],
+  });
+
+  const parsed = JSON.parse(raw);
+  assert.equal(parsed.datasetLabel, 'Test Stack');
+  assert.equal(parsed.activeSource, 'png');
+  assert.equal(parsed.fovNm, fovNm);
+  assert.equal(parsed.size, size);
+  assert.deepEqual(parsed.params, params);
+  assert.ok(Array.isArray(parsed.drift) && parsed.drift.length === 3);
+  assert.ok(Array.isArray(parsed.defects));
+  assert.ok(!raw.includes('raw1'));
+  assert.ok(!raw.includes('alignedScan1'));
+  assert.ok(!raw.includes('physicalAlignedNa'));
+  assert.ok(!raw.includes('masterMaps'));
+  assert.equal(parsed.ibwConfig, undefined);
 });

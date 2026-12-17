@@ -61,8 +61,14 @@ export interface AlignedBiasFrame {
   raw2: Float32Array;
   /** Intra-voltage aligned & averaged, inter-voltage registered frame [0, 1] */
   aligned: Float32Array;
+  /** Inter-voltage registered individual Scan 1 & Scan 2 (present when repeat scan exists) */
+  alignedScan1?: Float32Array;
+  alignedScan2?: Float32Array;
   /** Registered physical current frame in nA (present for raw .ibw stacks) */
   physicalAlignedNa?: Float32Array;
+  /** Inter-voltage registered individual Scan 1 & Scan 2 in nA */
+  physicalAlignedScan1Na?: Float32Array;
+  physicalAlignedScan2Na?: Float32Array;
   /** Registered topography frame in nm (present for raw .ibw stacks) */
   topoAlignedNm?: Float32Array;
   saturatedFraction?: number;
@@ -95,9 +101,21 @@ export interface SpectrumPoint {
   iBg: number;
   sigmaBg: number;
   iDiff: number;
+  /** Per-defect I_diff extracted separately from Scan 1 and Scan 2 (when both scans exist) */
+  iDiffScan1?: number;
+  iDiffScan2?: number;
+  /** Half-spread / standard error of the mean across repeat scans: 0.5 * |iDiffScan1 - iDiffScan2| */
+  repeatErr?: number;
   cnr: number;
   reliable: boolean;
+  /** Whole-frame amplifier saturation flag (>= 0.5% pixels at ±19.5 nA) */
   isSaturated?: boolean;
+  /** Fraction of defect core pixels (r <= r1) hitting ±19.5 nA amplifier rail */
+  coreSaturatedFraction?: number;
+  /** Fraction of background annulus pixels (r2 <= r <= r3) hitting ±19.5 nA amplifier rail */
+  bgSaturatedFraction?: number;
+  /** True when either core or background annulus contains saturated rail pixels */
+  localSaturated?: boolean;
   /** Savitzky-Golay smoothed I_diff(V) */
   iDiffSmooth: number;
   /** Numerical dI_diff/dV proportional to local density of states (LDOS) */
@@ -201,7 +219,13 @@ export interface PipelineParams {
   r3OuterNm: number;
   cnrThreshold: number;
   savgolWindow: 5 | 7 | 9;
-  clusterK: 2 | 3;
+  clusterK: 2 | 3 | 4 | 5;
+  /** Lower bound (V) of sub-gap window searched for in-gap / mid-gap defect states */
+  subGapMinV: number;
+  /** Upper bound (V) of sub-gap window searched for in-gap / mid-gap defect states */
+  subGapMaxV: number;
+  /** Automatically estimate sub-gap bounds from pristine terrace I_bg(V) onset when physical nA is available */
+  autoSubGapWindow: boolean;
 }
 
 export interface PipelineOutput {
@@ -214,12 +238,16 @@ export interface PipelineOutput {
   saturatedFrameCount: number;
   meanRepeatNoise: number;
   sweepOrder: 'descending' | 'ascending' | 'single';
+  /** Active sub-gap window [minV, maxV] used for in-gap state detection */
+  activeSubGapWindow: [number, number];
   frames: AlignedBiasFrame[];
   masterMaps: MasterMaps;
   defects: DefectTrack[];
   terraceSamples: TerraceSample[];
   clusters: ClusterSummary[];
   pcaVarianceExplained: [number, number];
+  /** Mean silhouette score in [-1, 1] for the joint clustering (null when k < 2 or n <= k) */
+  clusterSilhouette: number | null;
   computeTimeMs: number;
 }
 
@@ -235,6 +263,9 @@ export const DEFAULT_PIPELINE_PARAMS: PipelineParams = {
   cnrThreshold: 2.0,
   savgolWindow: 5,
   clusterK: 3,
+  subGapMinV: -1.75,
+  subGapMaxV: 0.90,
+  autoSubGapWindow: false,
 };
 
 /**

@@ -1,3 +1,4 @@
+import type { IbwIngestConfig } from '../pipeline/ibwRunner';
 import type { PipelineOutput, PipelineParams } from '../pipeline/types';
 
 export function buildSpectroscopyCsv(output: PipelineOutput): string {
@@ -23,12 +24,18 @@ export function buildSpectroscopyCsv(output: PipelineOutput): string {
     `I_bg_${unitTag}`,
     `sigma_bg_${unitTag}`,
     `I_diff_${unitTag}`,
+    `I_diff_scan1_${unitTag}`,
+    `I_diff_scan2_${unitTag}`,
+    `repeat_err_${unitTag}`,
     `I_diff_savgol_${unitTag}`,
     `dIdV_${unitTag}_per_V`,
     'norm_conductance',
     'CNR',
     'reliable_flag',
     'saturated_20nA_flag',
+    'core_sat_frac',
+    'bg_sat_frac',
+    'local_saturated_flag',
     'overlap_warning',
   ];
 
@@ -65,12 +72,18 @@ export function buildSpectroscopyCsv(output: PipelineOutput): string {
           s.iBg.toFixed(5),
           s.sigmaBg.toFixed(5),
           s.iDiff.toFixed(5),
+          s.iDiffScan1 !== undefined ? s.iDiffScan1.toFixed(5) : '',
+          s.iDiffScan2 !== undefined ? s.iDiffScan2.toFixed(5) : '',
+          s.repeatErr !== undefined ? s.repeatErr.toFixed(5) : '',
           s.iDiffSmooth.toFixed(5),
           s.dIdV.toFixed(5),
           s.normConductance.toFixed(5),
           s.cnr.toFixed(3),
           s.reliable ? 'reliable' : 'low_confidence',
           s.isSaturated ? 'saturated' : 'nominal',
+          s.coreSaturatedFraction !== undefined ? s.coreSaturatedFraction.toFixed(4) : '',
+          s.bgSaturatedFraction !== undefined ? s.bgSaturatedFraction.toFixed(4) : '',
+          s.localSaturated ? 'saturated' : 'nominal',
           overlapFlag,
         ].join(',')
       );
@@ -114,8 +127,7 @@ export function buildDriftCsv(output: PipelineOutput): string {
   return rows.join('\n');
 }
 
-export function triggerFileDownload(filename: string, content: string | ArrayBuffer, mimeType = 'text/plain'): void {
-  const blob = new Blob([content], { type: mimeType });
+function triggerBlobDownload(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -124,6 +136,192 @@ export function triggerFileDownload(filename: string, content: string | ArrayBuf
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export function triggerFileDownload(filename: string, content: string | ArrayBuffer, mimeType = 'text/plain'): void {
+  const blob = new Blob([content], { type: mimeType });
+  triggerBlobDownload(filename, blob);
+}
+
+/**
+ * Exports an inline SVG element as a standalone .svg or 2× DPR rasterized .png
+ * on the warm archival paper background (#FAF9F6).
+ */
+export function exportSvgElement(
+  svgEl: SVGSVGElement,
+  filename: string,
+  format: 'svg' | 'png',
+  scale = 2
+): void {
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  const vb = svgEl.viewBox?.baseVal;
+  const rect = svgEl.getBoundingClientRect();
+  const width = Math.max(1, Math.round(vb && vb.width > 0 ? vb.width : rect.width || 640));
+  const height = Math.max(1, Math.round(vb && vb.height > 0 ? vb.height : rect.height || 320));
+
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+  clone.setAttribute('width', String(width));
+  clone.setAttribute('height', String(height));
+  if (!clone.getAttribute('viewBox')) {
+    clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
+
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bg.setAttribute('x', '0');
+  bg.setAttribute('y', '0');
+  bg.setAttribute('width', String(width));
+  bg.setAttribute('height', String(height));
+  bg.setAttribute('fill', '#FAF9F6');
+  clone.insertBefore(bg, clone.firstChild);
+
+  const svgString = new XMLSerializer().serializeToString(clone);
+  const outName = filename.endsWith(`.${format}`) ? filename : `${filename}.${format}`;
+
+  if (format === 'svg') {
+    triggerFileDownload(outName, svgString, 'image/svg+xml;charset=utf-8');
+    return;
+  }
+
+  const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#FAF9F6';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) triggerBlobDownload(outName, pngBlob);
+        }, 'image/png');
+      }
+    } finally {
+      URL.revokeObjectURL(svgUrl);
+    }
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(svgUrl);
+  };
+  img.src = svgUrl;
+}
+
+/**
+ * Exports an HTML5 canvas as a crisp .png, optionally framed with a clean
+ * warm-paper (#FAF9F6) margin and title/subtitle header.
+ */
+export function exportCanvasElement(
+  canvasEl: HTMLCanvasElement,
+  filename: string,
+  meta?: { title?: string; subtitle?: string; targetWidth?: number }
+): void {
+  const outName = filename.endsWith('.png') ? filename : `${filename}.png`;
+  const srcW = Math.max(1, canvasEl.width);
+  const srcH = Math.max(1, canvasEl.height);
+  const targetW = meta?.targetWidth ?? Math.max(srcW, srcW < 512 ? 512 : srcW);
+  const scale = targetW / srcW;
+  const drawW = Math.round(srcW * scale);
+  const drawH = Math.round(srcH * scale);
+
+  const pad = meta?.title || meta?.subtitle ? 20 : 0;
+  const headerH = meta?.title ? (meta.subtitle ? 38 : 22) : 0;
+
+  const out = document.createElement('canvas');
+  out.width = drawW + pad * 2;
+  out.height = drawH + pad * 2 + headerH;
+  const ctx = out.getContext('2d');
+  if (!ctx) return;
+
+  ctx.fillStyle = '#FAF9F6';
+  ctx.fillRect(0, 0, out.width, out.height);
+
+  if (meta?.title) {
+    ctx.fillStyle = '#1A1A1A';
+    ctx.font = '600 13px "IBM Plex Sans", -apple-system, sans-serif';
+    ctx.fillText(meta.title, pad, pad + 13);
+  }
+  if (meta?.subtitle) {
+    ctx.fillStyle = '#525252';
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillText(meta.subtitle, pad, pad + 29);
+  }
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(canvasEl, pad, pad + headerH, drawW, drawH);
+  ctx.strokeStyle = '#1A1A1A';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad + 0.5, pad + headerH + 0.5, drawW - 1, drawH - 1);
+
+  out.toBlob((blob) => {
+    if (blob) triggerBlobDownload(outName, blob);
+  }, 'image/png');
+}
+
+export interface SessionJsonInput {
+  output: PipelineOutput;
+  datasetLabel: string;
+  activeSource: 'ibw' | 'png';
+  params: PipelineParams;
+  manualProbes: Array<{ id: string; label: string; xNm: number; yNm: number }>;
+  ibwConfig?: IbwIngestConfig;
+}
+
+/**
+ * Builds a clean, reproducible JSON session bundle omitting raw Float32Array pixel planes.
+ */
+export function buildSessionJson(input: SessionJsonInput): string {
+  const { output, datasetLabel, activeSource, params, manualProbes, ibwConfig } = input;
+  const payload: Record<string, unknown> = {
+    exportedAt: new Date().toISOString(),
+    datasetLabel,
+    activeSource,
+    fovNm: output.fovNm,
+    size: output.size,
+    currentUnit: output.currentUnit,
+    sweepOrder: output.sweepOrder,
+    activeSubGapWindow: output.activeSubGapWindow,
+    params,
+    manualProbes,
+    ...(activeSource === 'ibw' && ibwConfig ? { ibwConfig } : {}),
+    drift: output.frames.map((f) => ({ ...f.drift })),
+    defects: output.defects.map((d) => ({
+      id: d.id,
+      label: d.label,
+      isManualProbe: d.isManualProbe,
+      masterXNm: d.masterXNm,
+      masterYNm: d.masterYNm,
+      masterXPx: d.masterXPx,
+      masterYPx: d.masterYPx,
+      estimatedRadiusNm: d.estimatedRadiusNm,
+      masterScore: d.masterScore,
+      color: d.color,
+      overlappingNeighborIds: d.overlappingNeighborIds,
+      reliableCount: d.reliableCount,
+      unreliableRanges: d.unreliableRanges,
+      maxCnr: d.maxCnr,
+      meanCnr: d.meanCnr,
+      contrastInversion: d.contrastInversion,
+      ...(d.topoDeltaNm !== undefined ? { topoDeltaNm: d.topoDeltaNm } : {}),
+      ...(d.topoSignature !== undefined ? { topoSignature: d.topoSignature } : {}),
+      clusterId: d.clusterId,
+      clusterLabel: d.clusterLabel,
+      pcaCoords: d.pcaCoords,
+      morphology: d.morphology,
+      inGapWindows: d.inGapWindows,
+      inGapPeaks: d.inGapPeaks,
+      track: d.track,
+      spectrum: d.spectrum,
+    })),
+    clusters: output.clusters,
+    pcaVarianceExplained: output.pcaVarianceExplained,
+    clusterSilhouette: output.clusterSilhouette,
+  };
+  return JSON.stringify(payload, null, 2);
 }
 
 export interface RepoFileEntry {

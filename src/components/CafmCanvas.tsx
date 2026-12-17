@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ColormapName, DefectTrack } from '../pipeline/types';
 import { getColormapCssGradient, getColormapLUT } from '../utils/colormaps';
+import { exportCanvasElement } from '../utils/export';
 
 interface CafmCanvasProps {
   data: Float32Array;
@@ -126,9 +127,28 @@ export function CafmCanvas({
   return (
     <div className="flex flex-col">
       {/* Header strip — fixed structure so hovering never shifts layout */}
-      <div className="mb-2.5 min-w-0">
-        <h3 className="text-[13px] font-medium text-[#1A1A1A] truncate">{title}</h3>
-        <p className="text-[11px] text-[#525252] font-mono tabular-nums truncate mt-0.5">{subtitle}</p>
+      <div className="mb-2.5 flex items-start justify-between gap-2 min-w-0">
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-medium text-[#1A1A1A] truncate">{title}</h3>
+          <p className="text-[11px] text-[#525252] font-mono tabular-nums truncate mt-0.5">{subtitle}</p>
+        </div>
+        {!compact && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!canvasRef.current) return;
+              const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+              exportCanvasElement(canvasRef.current, `${slug || 'cafm_scan'}.png`, {
+                title,
+                subtitle,
+              });
+            }}
+            className="shrink-0 mt-0.5 px-1.5 py-0.5 text-[10px] font-mono text-[#525252] border border-[#C9C6BE] hover:border-[#1A1A1A] hover:text-[#1A1A1A] transition-colors"
+            title="Download scan as PNG"
+          >
+            PNG
+          </button>
+        )}
       </div>
 
       {/* Calibrated spatial plot frame */}

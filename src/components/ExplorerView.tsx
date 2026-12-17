@@ -10,6 +10,7 @@ import type {
   ViewportLayerMode,
 } from '../pipeline/types';
 import { CafmCanvas } from './CafmCanvas';
+import { DefectFilmstrip } from './DefectFilmstrip';
 import { SpectraChart } from './SpectraChart';
 
 interface ExplorerViewProps {
@@ -295,6 +296,9 @@ export function ExplorerView({
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
+            <p className="mt-2 text-center text-[10px] font-mono text-[#6E6E6E]">
+              ←/→ step · Space play
+            </p>
           </section>
 
           {/* Module 1 & Display Controls */}
@@ -690,6 +694,21 @@ export function ExplorerView({
               </div>
             </div>
           </div>
+
+          {/* Bias-Series Defect Cutout Filmstrip / Montage */}
+          {activeDefect && (
+            <DefectFilmstrip
+              frames={output.frames}
+              defect={activeDefect}
+              fovNm={output.fovNm}
+              params={params}
+              colormap={colormap}
+              currentUnit={output.currentUnit}
+              biasIndex={biasIndex}
+              onSelectBiasIndex={onChangeBiasIndex}
+              showAnnuli={showAnnuli}
+            />
+          )}
         </div>
       </div>
     </div>

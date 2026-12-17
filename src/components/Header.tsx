@@ -4,7 +4,9 @@ interface HeaderProps {
   activeTab: WorkspaceTab;
   onSelectTab: (tab: WorkspaceTab) => void;
   onExportCsv: () => void;
+  onExportJson?: () => void;
   canExport: boolean;
+  isUpdating?: boolean;
 }
 
 const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
@@ -16,7 +18,14 @@ const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: 'log_transfer', label: 'Log & Transfer' },
 ];
 
-export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: HeaderProps) {
+export function Header({
+  activeTab,
+  onSelectTab,
+  onExportCsv,
+  onExportJson,
+  canExport,
+  isUpdating = false,
+}: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 bg-[#FAF9F6] border-b border-[#E5E5E5]">
       <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
@@ -63,8 +72,26 @@ export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: Heade
           })}
         </nav>
 
-        {/* Primary export action */}
-        <div className="flex items-center shrink-0">
+        {/* Primary export actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          {isUpdating && (
+            <span
+              className="text-[11px] font-mono text-[#1E3A5F] mr-1 whitespace-nowrap"
+              aria-live="polite"
+            >
+              Updating…
+            </span>
+          )}
+          {onExportJson && (
+            <button
+              type="button"
+              onClick={onExportJson}
+              disabled={!canExport}
+              className="px-3 py-1.5 text-[12px] font-medium text-[#525252] border border-[#C9C6BE] hover:text-[#1A1A1A] hover:border-[#1A1A1A] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+            >
+              Export JSON
+            </button>
+          )}
           <button
             type="button"
             onClick={onExportCsv}

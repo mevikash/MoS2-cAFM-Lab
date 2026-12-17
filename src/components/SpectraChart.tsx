@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { DefectTrack } from '../pipeline/types';
+import { exportSvgElement } from '../utils/export';
 
 export type ChartQuantity = 'idiff' | 'raw_pair' | 'cnr' | 'didv' | 'norm_conductance';
 
@@ -36,6 +37,7 @@ export function SpectraChart({
   figureLabel,
   caption,
 }: SpectraChartProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const [hoverBiasV, setHoverBiasV] = useState<number | null>(null);
 
   const width = viewWidth;
@@ -70,8 +72,9 @@ export function SpectraChart({
         if (p.biasV < vMin) vMin = p.biasV;
         if (p.biasV > vMax) vMax = p.biasV;
         if (quantity === 'idiff') {
-          yMin = Math.min(yMin, p.iDiff, p.iDiffSmooth);
-          yMax = Math.max(yMax, p.iDiff, p.iDiffSmooth);
+          const err = p.repeatErr ?? 0;
+          yMin = Math.min(yMin, p.iDiff - err, p.iDiffSmooth);
+          yMax = Math.max(yMax, p.iDiff + err, p.iDiffSmooth);
         } else if (quantity === 'raw_pair') {
           yMin = Math.min(yMin, p.iDefect, p.iBg);
           yMax = Math.max(yMax, p.iDefect, p.iBg);
@@ -160,26 +163,68 @@ export function SpectraChart({
     <figure className="flex flex-col m-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
         <h3 className="text-[13px] font-medium text-[#1A1A1A]">{title}</h3>
-        {inspectPoint && primaryDefect && (
-          <div className="text-[11px] font-mono tabular-nums text-[#525252] flex items-center gap-2">
-            <span>V = {inspectPoint.biasV >= 0 ? '+' : ''}{inspectPoint.biasV.toFixed(2)} V</span>
-            <span aria-hidden="true" className="text-[#C9C6BE]">·</span>
-            <span className="text-[#1A1A1A]">
-              {quantity === 'idiff' && `I_diff ${inspectPoint.iDiff.toFixed(3)}`}
-              {quantity === 'raw_pair' && `I_def ${inspectPoint.iDefect.toFixed(3)} / I_bg ${inspectPoint.iBg.toFixed(3)}`}
-              {quantity === 'cnr' && `CNR ${inspectPoint.cnr.toFixed(2)}`}
-              {quantity === 'didv' && `dI/dV ${inspectPoint.dIdV.toFixed(3)}`}
-              {quantity === 'norm_conductance' && `(dI/dV)/(I/V) ${inspectPoint.normConductance.toFixed(3)}`}
-            </span>
-            <span aria-hidden="true" className="text-[#C9C6BE]">·</span>
-            <span className={inspectPoint.reliable ? 'text-[#0F766E] font-medium' : 'text-[#B4690E] font-medium'}>
-              {inspectPoint.reliable ? 'Reliable' : 'Low CNR'}
-            </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {inspectPoint && primaryDefect && (
+            <div className="text-[11px] font-mono tabular-nums text-[#525252] flex items-center gap-2">
+              <span>V = {inspectPoint.biasV >= 0 ? '+' : ''}{inspectPoint.biasV.toFixed(2)} V</span>
+              <span aria-hidden="true" className="text-[#C9C6BE]">·</span>
+              <span className="text-[#1A1A1A]">
+                {quantity === 'idiff' &&
+                  `I_diff ${inspectPoint.iDiff.toFixed(3)}${inspectPoint.repeatErr !== undefined ? ` ± ${inspectPoint.repeatErr.toFixed(3)}` : ''}`}
+                {quantity === 'raw_pair' && `I_def ${inspectPoint.iDefect.toFixed(3)} / I_bg ${inspectPoint.iBg.toFixed(3)}`}
+                {quantity === 'cnr' && `CNR ${inspectPoint.cnr.toFixed(2)}`}
+                {quantity === 'didv' && `dI/dV ${inspectPoint.dIdV.toFixed(3)}`}
+                {quantity === 'norm_conductance' && `(dI/dV)/(I/V) ${inspectPoint.normConductance.toFixed(3)}`}
+              </span>
+              <span aria-hidden="true" className="text-[#C9C6BE]">·</span>
+              <span
+                className={
+                  inspectPoint.localSaturated
+                    ? 'text-[#C4452B] font-medium'
+                    : inspectPoint.reliable
+                      ? 'text-[#0F766E] font-medium'
+                      : 'text-[#B4690E] font-medium'
+                }
+              >
+                {inspectPoint.localSaturated
+                  ? 'Saturated (±20 nA)'
+                  : inspectPoint.reliable
+                    ? 'Reliable'
+                    : 'Low CNR'}
+              </span>
+            </div>
+          )}
+          <div className="inline-flex items-center border border-[#C9C6BE] divide-x divide-[#C9C6BE] shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (!svgRef.current) return;
+                const tag = primaryDefect ? `${primaryDefect.id}_${quantity}` : quantity;
+                exportSvgElement(svgRef.current, `mos2_${tag}.svg`, 'svg');
+              }}
+              className="px-1.5 py-0.5 text-[10px] font-mono text-[#525252] hover:text-[#1A1A1A] hover:bg-[#F3F1EC] transition-colors"
+              title="Download chart as SVG"
+            >
+              SVG
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!svgRef.current) return;
+                const tag = primaryDefect ? `${primaryDefect.id}_${quantity}` : quantity;
+                exportSvgElement(svgRef.current, `mos2_${tag}.png`, 'png', 2);
+              }}
+              className="px-1.5 py-0.5 text-[10px] font-mono text-[#525252] hover:text-[#1A1A1A] hover:bg-[#F3F1EC] transition-colors"
+              title="Download chart as 2× PNG"
+            >
+              PNG
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto bg-transparent select-none cursor-crosshair overflow-visible"
         onMouseMove={handleSvgMouseMove}
@@ -372,8 +417,8 @@ export function SpectraChart({
                       y={y}
                       width={barW}
                       height={h}
-                      fill={p.reliable ? '#1D4E89' : '#D99B43'}
-                      opacity={p.reliable ? 0.92 : 0.78}
+                      fill={p.localSaturated ? '#C4452B' : p.reliable ? '#1D4E89' : '#D99B43'}
+                      opacity={p.localSaturated ? 0.55 : p.reliable ? 0.92 : 0.78}
                     />
                   );
                 })}
@@ -398,17 +443,68 @@ export function SpectraChart({
                 />
                 {quantity === 'idiff' &&
                   isPrimary &&
-                  pts.map((p) => (
-                    <circle
-                      key={p.biasV}
-                      cx={xScale(p.biasV)}
-                      cy={yScale(p.iDiff)}
-                      r={p.reliable ? 2.3 : 1.9}
-                      fill={p.reliable ? strokeCol : '#FAF9F6'}
-                      stroke={p.reliable ? strokeCol : '#B4690E'}
-                      strokeWidth={1.05}
-                    />
-                  ))}
+                  pts.map((p) => {
+                    const cx = xScale(p.biasV);
+                    const cy = yScale(p.iDiff);
+                    const err = p.repeatErr ?? 0;
+                    const yTop = yScale(p.iDiff + err);
+                    const yBot = yScale(p.iDiff - err);
+                    const isSat = Boolean(p.localSaturated);
+                    return (
+                      <g key={p.biasV} opacity={isSat ? 0.55 : 1}>
+                        {err > 1e-4 && (
+                          <g stroke={isSat ? '#C4452B' : strokeCol} strokeWidth={0.85} opacity={0.55}>
+                            <line x1={cx} y1={yTop} x2={cx} y2={yBot} />
+                            <line x1={cx - 2.2} y1={yTop} x2={cx + 2.2} y2={yTop} />
+                            <line x1={cx - 2.2} y1={yBot} x2={cx + 2.2} y2={yBot} />
+                          </g>
+                        )}
+                        {isSat ? (
+                          <rect
+                            x={cx - 2.6}
+                            y={cy - 2.6}
+                            width={5.2}
+                            height={5.2}
+                            transform={`rotate(45 ${cx} ${cy})`}
+                            fill="#FAF9F6"
+                            stroke="#C4452B"
+                            strokeWidth={1.2}
+                          />
+                        ) : (
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={p.reliable ? 2.3 : 1.9}
+                            fill={p.reliable ? strokeCol : '#FAF9F6'}
+                            stroke={p.reliable ? strokeCol : '#B4690E'}
+                            strokeWidth={1.05}
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+                {(quantity === 'didv' || quantity === 'norm_conductance') &&
+                  isPrimary &&
+                  pts
+                    .filter((p) => p.localSaturated)
+                    .map((p) => {
+                      const cx = xScale(p.biasV);
+                      const cy = yScale(getVal(p));
+                      return (
+                        <rect
+                          key={`sat-${p.biasV}`}
+                          x={cx - 2.5}
+                          y={cy - 2.5}
+                          width={5}
+                          height={5}
+                          transform={`rotate(45 ${cx} ${cy})`}
+                          fill="#FAF9F6"
+                          stroke="#C4452B"
+                          strokeWidth={1.15}
+                          opacity={0.75}
+                        />
+                      );
+                    })}
                 {last && (isPrimary || sortedSeries.length <= 5) && (
                   <text
                     x={xScale(last.biasV) + 5}
@@ -539,6 +635,18 @@ export function SpectraChart({
                   <span className="w-2 h-2 rounded-full border border-[#B4690E] bg-[#FAF9F6] inline-block" />
                   Low confidence
                 </span>
+                {primaryDefect?.spectrum.some((s) => (s.repeatErr ?? 0) > 1e-4) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="font-mono text-[10px] text-[#525252]">I</span>
+                    Scan 1/2 ±SEM
+                  </span>
+                )}
+                {primaryDefect?.spectrum.some((s) => s.localSaturated) && (
+                  <span className="inline-flex items-center gap-1.5 text-[#C4452B]">
+                    <span className="w-2 h-2 border border-[#C4452B] bg-[#FAF9F6] inline-block rotate-45" />
+                    Saturated (±20 nA)
+                  </span>
+                )}
               </>
             )}
             {quantity === 'cnr' && (
