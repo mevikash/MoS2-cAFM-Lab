@@ -65,7 +65,6 @@ export function CafmCanvas({
     const imgData = ctx.createImageData(size, size);
     const px = imgData.data;
 
-    // Robust linear display contrast stretch for clear defect legibility
     let mn = Infinity;
     let mx = -Infinity;
     for (let i = 0; i < data.length; i++) {
@@ -105,7 +104,6 @@ export function CafmCanvas({
       onAddManualProbe(Number(xNm.toFixed(1)), Number(yNm.toFixed(1)));
       return;
     }
-    // Check if click landed near an existing defect marker
     if (onSelectDefect && defects.length > 0) {
       let nearestId: string | null = null;
       let nearestDist = fovNm * 0.11;
@@ -127,25 +125,18 @@ export function CafmCanvas({
 
   return (
     <div className="flex flex-col">
-      {/* Header strip */}
-      <div className="flex items-baseline justify-between gap-4 mb-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-900 truncate">{title}</h3>
-          <p className="text-xs text-slate-500 font-mono tabular-nums truncate">{subtitle}</p>
-        </div>
-        {hoverInfo && (
-          <div className="text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap shrink-0">
-            x {hoverInfo.xNm.toFixed(1)} · y {hoverInfo.yNm.toFixed(1)} nm · I {hoverInfo.val.toFixed(3)}
-          </div>
-        )}
+      {/* Header strip — fixed structure so hovering never shifts layout */}
+      <div className="mb-2.5 min-w-0">
+        <h3 className="text-[13px] font-medium text-[#1A1A1A] truncate">{title}</h3>
+        <p className="text-[11px] text-[#525252] font-mono tabular-nums truncate mt-0.5">{subtitle}</p>
       </div>
 
-      {/* Calibrated spatial plot frame: top row aligns Y-axis + square canvas + colorbar exactly */}
+      {/* Calibrated spatial plot frame */}
       <div className="flex flex-col">
         <div className="flex items-stretch gap-2.5">
           {/* Y-axis ticks */}
           {!compact && (
-            <div className="relative w-7 shrink-0 text-[11px] font-mono tabular-nums text-slate-500 select-none">
+            <div className="relative w-7 shrink-0 text-[10.5px] font-mono tabular-nums text-[#525252] select-none">
               {ticksNm.map((t) => (
                 <span
                   key={t}
@@ -155,20 +146,20 @@ export function CafmCanvas({
                   {t}
                 </span>
               ))}
-              <span className="absolute -left-3 top-1/2 -translate-y-1/2 -rotate-90 text-[10px] tracking-wide text-slate-400 whitespace-nowrap">
+              <span className="absolute -left-3 top-1/2 -translate-y-1/2 -rotate-90 text-[10px] font-mono text-[#6E6E6E] whitespace-nowrap">
                 y (nm)
               </span>
             </div>
           )}
 
-          {/* Square plot area */}
+          {/* Square scan image */}
           <div className="flex-1 min-w-0">
             <div
               data-testid={testId}
               onMouseMove={(e) => setHoverInfo(getPointerCoords(e))}
               onMouseLeave={() => setHoverInfo(null)}
               onClick={handleStageClick}
-              className="relative w-full aspect-square bg-slate-950 border border-slate-300 overflow-hidden select-none cursor-crosshair"
+              className="relative w-full aspect-square bg-[#141414] border border-[#1A1A1A]/75 overflow-hidden select-none cursor-crosshair"
             >
               <canvas
                 ref={canvasRef}
@@ -177,7 +168,7 @@ export function CafmCanvas({
                 className="w-full h-full block [image-rendering:pixelated]"
               />
 
-              {/* Vector overlay for tracked defects, concentric annuli (r1, r2, r3), and reliability cues */}
+              {/* Vector overlay for tracked defects and concentric annuli */}
               <svg
                 viewBox={`0 0 ${fovNm} ${fovNm}`}
                 className="absolute inset-0 w-full h-full pointer-events-none"
@@ -189,7 +180,7 @@ export function CafmCanvas({
                   const cy = pt ? pt.yNm : defect.masterYNm;
                   const isSelected = defect.id === selectedDefectId;
                   const reliable = spec ? spec.reliable : true;
-                  const strokeColor = isSelected ? '#38bdf8' : '#ffffff';
+                  const strokeColor = isSelected ? '#5EEAD4' : '#FFFFFF';
 
                   const crossLen = 1.6 * svgUnit;
                   const badgeW = (defect.isManualProbe ? 9.5 : 7.4) * svgUnit;
@@ -215,9 +206,9 @@ export function CafmCanvas({
                             r={r1CoreNm}
                             fill="none"
                             stroke={strokeColor}
-                            strokeWidth={(isSelected ? 0.65 : 0.45) * svgUnit}
+                            strokeWidth={(isSelected ? 0.65 : 0.4) * svgUnit}
                             strokeDasharray={reliable ? undefined : `${1.4 * svgUnit} ${1.2 * svgUnit}`}
-                            opacity={isSelected ? 0.95 : 0.7}
+                            opacity={isSelected ? 0.98 : 0.65}
                           />
                           {/* Local background annulus r2..r3 for selected defect */}
                           {isSelected && (
@@ -227,19 +218,19 @@ export function CafmCanvas({
                                 cy={cy}
                                 r={r2InnerNm}
                                 fill="none"
-                                stroke="#fbbf24"
+                                stroke="#FCD34D"
                                 strokeWidth={0.45 * svgUnit}
-                                strokeDasharray={`${1.8 * svgUnit} ${1.2 * svgUnit}`}
-                                opacity={0.85}
+                                strokeDasharray={`${1.6 * svgUnit} ${1.2 * svgUnit}`}
+                                opacity={0.9}
                               />
                               <circle
                                 cx={cx}
                                 cy={cy}
                                 r={r3OuterNm}
                                 fill="none"
-                                stroke="#fbbf24"
+                                stroke="#FCD34D"
                                 strokeWidth={0.5 * svgUnit}
-                                opacity={0.9}
+                                opacity={0.95}
                               />
                             </>
                           )}
@@ -253,7 +244,7 @@ export function CafmCanvas({
                         x2={cx + crossLen}
                         y2={cy}
                         stroke={strokeColor}
-                        strokeWidth={0.55 * svgUnit}
+                        strokeWidth={(isSelected ? 0.6 : 0.45) * svgUnit}
                       />
                       <line
                         x1={cx}
@@ -261,23 +252,25 @@ export function CafmCanvas({
                         x2={cx}
                         y2={cy + crossLen}
                         stroke={strokeColor}
-                        strokeWidth={0.55 * svgUnit}
+                        strokeWidth={(isSelected ? 0.6 : 0.45) * svgUnit}
                       />
 
-                      {/* Clean readable coordinate tag with dark contrast scrim */}
+                      {/* Coordinate tag matching defect series color */}
                       <rect
                         x={badgeX}
                         y={badgeY}
                         width={badgeW}
                         height={badgeH}
-                        rx={0.9 * svgUnit}
-                        fill="rgba(15, 23, 42, 0.84)"
+                        fill={defect.color}
+                        fillOpacity={isSelected ? 0.96 : 0.86}
+                        stroke={isSelected ? '#FFFFFF' : 'none'}
+                        strokeWidth={isSelected ? 0.35 * svgUnit : 0}
                       />
                       <text
                         x={badgeX + 1.2 * svgUnit}
                         y={badgeY + 3.3 * svgUnit}
-                        fill={reliable ? '#f8fafc' : '#fcd34d'}
-                        fontSize={3.1 * svgUnit}
+                        fill={reliable ? '#FFFFFF' : '#FDE68A'}
+                        fontSize={3.0 * svgUnit}
                         fontFamily="IBM Plex Mono, monospace"
                         fontWeight="600"
                       >
@@ -290,8 +283,21 @@ export function CafmCanvas({
 
               {/* Probe mode helper banner */}
               {probeMode && (
-                <div className="absolute top-2 left-2 bg-slate-900/85 text-white text-[11px] font-medium px-2.5 py-1 rounded">
-                  Click anywhere on scan to place custom annulus probe
+                <div className="absolute top-2 left-2 bg-[#1A1A1A]/90 text-[#FAF9F6] text-[11px] font-sans px-2.5 py-1 pointer-events-none">
+                  Click scan to place custom annulus probe
+                </div>
+              )}
+
+              {/* Non-shifting inline cursor coordinate readout (auto-flips away from bottom-left hover) */}
+              {hoverInfo && (
+                <div
+                  className={`absolute bottom-1.5 ${
+                    hoverInfo.xNm < fovNm * 0.55 && hoverInfo.yNm > fovNm * 0.72
+                      ? 'right-1.5'
+                      : 'left-1.5'
+                  } bg-[#1A1A1A]/85 text-[#FAF9F6] text-[10px] font-mono tabular-nums px-2 py-0.5 pointer-events-none whitespace-nowrap`}
+                >
+                  ({hoverInfo.xNm.toFixed(1)}, {hoverInfo.yNm.toFixed(1)}) nm · I {hoverInfo.val.toFixed(3)}
                 </div>
               )}
             </div>
@@ -299,23 +305,23 @@ export function CafmCanvas({
 
           {/* Calibrated vertical colorbar */}
           {!compact && (
-            <div className="flex flex-col justify-between items-center w-8 shrink-0">
-              <span className="text-[10px] font-mono tabular-nums text-slate-500">1.0</span>
+            <div className="flex flex-col justify-between items-center w-7 shrink-0">
+              <span className="text-[10px] font-mono tabular-nums text-[#525252]">1.0</span>
               <div
-                className="w-3 flex-1 my-1 border border-slate-300"
+                className="w-2.5 flex-1 my-1 border border-[#1A1A1A]/60"
                 style={{ background: getColormapCssGradient(colormap) }}
               />
-              <span className="text-[10px] font-mono tabular-nums text-slate-500">0.0</span>
+              <span className="text-[10px] font-mono tabular-nums text-[#525252]">0.0</span>
             </div>
           )}
         </div>
 
-        {/* X-axis ticks + centered axis label aligned cleanly under square canvas */}
+        {/* X-axis ticks + centered label */}
         {!compact && (
           <div className="flex items-start gap-2.5 mt-1.5 select-none">
             <div className="w-7 shrink-0" />
             <div className="flex-1 min-w-0">
-              <div className="relative h-4 text-[11px] font-mono tabular-nums text-slate-500">
+              <div className="relative h-4 text-[10.5px] font-mono tabular-nums text-[#525252]">
                 {ticksNm.map((t) => (
                   <span
                     key={t}
@@ -326,11 +332,11 @@ export function CafmCanvas({
                   </span>
                 ))}
               </div>
-              <div className="text-center text-[10.5px] text-slate-400 mt-0.5">
+              <div className="text-center text-[10px] font-mono text-[#6E6E6E] mt-0.5">
                 x (nm)
               </div>
             </div>
-            <div className="w-8 shrink-0" />
+            <div className="w-7 shrink-0" />
           </div>
         )}
       </div>

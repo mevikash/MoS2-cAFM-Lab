@@ -17,12 +17,12 @@ import type {
 } from './types';
 
 export const DEFECT_PALETTE = [
-  '#2563eb', // Cobalt
-  '#dc2626', // Crimson
-  '#059669', // Emerald
-  '#7c3aed', // Violet
-  '#ea580c', // Burnt orange
-  '#0891b2', // Cyan
+  '#1D4E89', // Cobalt (primary)
+  '#C4452B', // Vermilion (complementary warm)
+  '#0F766E', // Deep teal
+  '#B4690E', // Warm ochre
+  '#6D3B8E', // Plum indigo
+  '#3B6E8C', // Steel cerulean
 ];
 
 /**
@@ -2503,7 +2503,7 @@ export function runCompletePipeline(
   );
 
   // Assign cluster coordinates & physical species labels based on joint topography + electronic signatures
-  const clusterColors = ['#1d4ed8', '#059669', '#d97706'];
+  const clusterColors = ['#1D4E89', '#0F766E', '#C4452B'];
   const clusterGroups = new Map<
     number,
     {

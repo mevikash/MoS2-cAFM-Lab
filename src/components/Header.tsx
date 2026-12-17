@@ -18,24 +18,24 @@ const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
 
 export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200/90">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Single text wordmark */}
+    <header className="sticky top-0 z-30 bg-[#FAF9F6] border-b border-[#E5E5E5]">
+      <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
+        {/* Editorial serif masthead wordmark */}
         <a
           href="#ibw"
           onClick={(e) => {
             e.preventDefault();
             onSelectTab('ibw');
           }}
-          className="font-display text-base sm:text-lg font-extrabold tracking-tight text-slate-950 whitespace-nowrap shrink-0"
+          className="font-serif text-lg sm:text-[19px] font-semibold tracking-[-0.01em] text-[#1A1A1A] whitespace-nowrap shrink-0"
         >
-          MoS₂ cAFM Lab
+          MoS₂ <span className="italic font-normal text-[#525252]">cAFM Lab</span>
         </a>
 
-        {/* Zone 2: 5 concise single-line text links */}
+        {/* Desktop navigation */}
         <nav
           aria-label="Primary workbench views"
-          className="hidden md:flex items-center gap-6 text-sm font-medium"
+          className="hidden md:flex items-center gap-6 lg:gap-7 text-[13px]"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -45,17 +45,17 @@ export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: Heade
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative py-4 text-sm transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative h-14 inline-flex items-center transition-colors whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'text-blue-700 font-semibold'
-                    : 'text-slate-600 hover:text-slate-950'
+                    ? 'text-[#1E3A5F] font-medium'
+                    : 'text-[#525252] hover:text-[#1A1A1A]'
                 }`}
               >
                 {item.label}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-700"
+                    className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#1E3A5F]"
                   />
                 )}
               </button>
@@ -63,13 +63,13 @@ export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: Heade
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
+        {/* Primary export action */}
         <div className="flex items-center shrink-0">
           <button
             type="button"
             onClick={onExportCsv}
             disabled={!canExport}
-            className="px-4 py-2 text-xs font-semibold text-white bg-slate-950 rounded-md hover:bg-blue-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+            className="px-3.5 py-1.5 text-[12px] font-medium text-[#1A1A1A] border border-[#1A1A1A] hover:bg-[#1E3A5F] hover:text-white hover:border-[#1E3A5F] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
           >
             Export CSV
           </button>
@@ -79,7 +79,7 @@ export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: Heade
       {/* Compact mobile navigation row */}
       <nav
         aria-label="Mobile workbench views"
-        className="md:hidden border-t border-slate-100 px-3 overflow-x-auto flex items-center gap-4"
+        className="md:hidden border-t border-[#E5E5E5] px-4 overflow-x-auto flex items-center gap-5"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
@@ -89,10 +89,10 @@ export function Header({ activeTab, onSelectTab, onExportCsv, canExport }: Heade
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`py-2.5 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+              className={`py-2.5 text-xs whitespace-nowrap shrink-0 border-b-[1.5px] transition-colors ${
                 isActive
-                  ? 'border-blue-700 text-blue-700 font-semibold'
-                  : 'border-transparent text-slate-600'
+                  ? 'border-[#1E3A5F] text-[#1E3A5F] font-medium'
+                  : 'border-transparent text-[#525252]'
               }`}
             >
               {item.label}

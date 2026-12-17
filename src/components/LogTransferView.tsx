@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, FlaskConical, Play } from 'lucide-react';
 import { BUNDLED_DATASETS } from '../data/manifest';
 import { runCompletePipeline } from '../pipeline/dsp';
 import {
@@ -387,59 +386,56 @@ export function LogTransferView({
   const activeTransferResult = transferResults[selectedModality];
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-6">
+    <div className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-8 pb-8 space-y-10">
       {/* Page Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#E5E5E5]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-950">
-            Semi-Log Spectroscopy, In-Gap State Bounds &amp; SPM Transferability
+          <p className="kicker">Sub-Gap &amp; Transfer Analysis</p>
+          <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.01em] text-[#1A1A1A] mt-1">
+            Semi-Log Spectroscopy, In-Gap Bounds &amp; SPM Transferability
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Log₁₀ magnitude spectroscopy for low-current sub-gap regimes, joint current-map morphology + dI/dV defect classification, and cross-dataset / cross-SPM transfer testing.
+          <p className="font-serif text-[15px] text-[#525252] mt-1.5 prose-measure">
+            Log₁₀ magnitude spectroscopy for low-current sub-gap regimes, joint current-map
+            morphology and dI/dV defect classification, and cross-dataset transfer verification.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center p-0.5 bg-slate-200/75 rounded-md">
-            {BUNDLED_DATASETS.map((ds) => {
-              const isAct = activeSource === 'png' && activeBundledId === ds.id;
-              return (
-                <button
-                  key={ds.id}
-                  type="button"
-                  disabled={isLoadingPng}
-                  onClick={() => onSelectBundledDataset(ds.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap disabled:opacity-50 ${
-                    isAct
-                      ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {ds.shortLabel} ({ds.fovNm} nm)
-                </button>
-              );
-            })}
-          </div>
+        <div className="inline-flex items-center border border-[#C9C6BE] divide-x divide-[#C9C6BE]">
+          {BUNDLED_DATASETS.map((ds) => {
+            const isAct = activeSource === 'png' && activeBundledId === ds.id;
+            return (
+              <button
+                key={ds.id}
+                type="button"
+                disabled={isLoadingPng}
+                onClick={() => onSelectBundledDataset(ds.id)}
+                className={`px-2.5 py-1 text-xs transition-colors whitespace-nowrap disabled:opacity-40 ${
+                  isAct
+                    ? 'bg-[#1E3A5F] text-white font-medium'
+                    : 'text-[#525252] hover:text-[#1A1A1A]'
+                }`}
+              >
+                {ds.shortLabel} ({ds.fovNm} nm)
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* PANEL 1: Interactive Semi-Log Plot + Active Defect Joint Morphology Card */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_0.65fr] gap-6 items-start">
-        <section className="bg-white border border-slate-200 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* PANEL 1: Interactive Semi-Log Plot + Active Defect Joint Morphology */}
+      <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_0.65fr] gap-12 items-start pb-10 border-b border-[#E5E5E5]">
+        <figure className="m-0 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-[13px] font-medium text-[#1A1A1A]">
                 {logMode === 'idiff'
                   ? `Semi-Log Differential Current · log₁₀ |I_diff(V)| (${unitLabel})`
                   : logMode === 'didv'
                     ? `Semi-Log Differential Conductance · log₁₀ |dI/dV(V)| (${unitLabel}/V)`
                     : `Semi-Log Core vs. Background · log₁₀ |I_defect| vs |I_bg| (${unitLabel})`}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Shaded bands mark detected bias ranges consistent with possible in-gap electronic states; click any bias point to scrub.
-              </p>
+              </h3>
             </div>
 
-            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-md">
+            <div className="inline-flex items-center border border-[#C9C6BE] divide-x divide-[#C9C6BE]">
               {(
                 [
                   { id: 'idiff', label: 'log₁₀ |I_diff|' },
@@ -451,10 +447,10 @@ export function LogTransferView({
                   key={tab.id}
                   type="button"
                   onClick={() => setLogMode(tab.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1 text-xs transition-colors whitespace-nowrap ${
                     logMode === tab.id
-                      ? 'bg-white text-slate-950 shadow-xs font-semibold'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#1E3A5F] text-white font-medium'
+                      : 'text-[#525252] hover:text-[#1A1A1A]'
                   }`}
                 >
                   {tab.label}
@@ -465,23 +461,22 @@ export function LogTransferView({
 
           {activeDefect && sortedSpec.length > 0 ? (
             <>
-              {/* Defect selector pills if multiple defects */}
               {output.defects.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-mono text-slate-500">Inspect Defect:</span>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="kicker text-[10px]">Inspect:</span>
                   {output.defects.map((d) => (
                     <button
                       key={d.id}
                       type="button"
                       onClick={() => onSelectDefect(d.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono border rounded transition-colors ${
+                      className={`inline-flex items-center gap-1.5 pb-0.5 font-mono border-b transition-colors ${
                         d.id === activeDefect.id
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          ? 'text-[#1A1A1A] border-[#1A1A1A] font-medium'
+                          : 'text-[#525252] border-transparent hover:text-[#1A1A1A]'
                       }`}
                     >
                       <span
-                        className="w-2 h-2 inline-block rounded-xs"
+                        className="w-2 h-2 inline-block shrink-0"
                         style={{ backgroundColor: d.color }}
                       />
                       {d.id}
@@ -492,7 +487,7 @@ export function LogTransferView({
 
               <svg
                 viewBox={`0 0 ${width} ${height}`}
-                className="w-full h-auto bg-white border border-slate-200 select-none"
+                className="w-full h-auto bg-transparent select-none overflow-visible"
                 data-testid="semilog-chart"
               >
                 <defs>
@@ -512,17 +507,17 @@ export function LogTransferView({
                         y={padT}
                         width={Math.max(4, x2 - x1)}
                         height={plotH}
-                        fill={win.polarityInverted ? '#dbeafe' : '#dcfce7'}
-                        opacity={0.75}
+                        fill={win.polarityInverted ? '#DCE8F5' : '#DFF2EF'}
+                        opacity={0.85}
                       />
                       <line
                         x1={xScale(win.peakV)}
                         y1={padT}
                         x2={xScale(win.peakV)}
                         y2={padT + plotH}
-                        stroke={win.polarityInverted ? '#1d4ed8' : '#059669'}
-                        strokeWidth={1}
-                        strokeDasharray="3 3"
+                        stroke={win.polarityInverted ? '#1D4E89' : '#0F766E'}
+                        strokeWidth={1.0}
+                        strokeDasharray="2.5 2.5"
                       />
                     </g>
                   );
@@ -538,22 +533,26 @@ export function LogTransferView({
                         y1={y}
                         x2={width - padR}
                         y2={y}
-                        stroke="#e2e8f0"
-                        strokeWidth={1}
+                        stroke="#E5E5E5"
+                        strokeWidth={0.75}
                       />
                       <text
                         x={padL - 8}
                         y={y + 3.5}
                         textAnchor="end"
-                        fontSize="10.5"
+                        fontSize="10"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill="#475569"
+                        fill="#525252"
                       >
                         10{supExp(exp)}
                       </text>
                     </g>
                   );
                 })}
+
+                {/* Open axes */}
+                <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1A1A1A" strokeWidth={0.9} />
+                <line x1={padL} y1={padT + plotH} x2={width - padR} y2={padT + plotH} stroke="#1A1A1A" strokeWidth={0.9} />
 
                 {/* Noise floor line */}
                 {logMode !== 'didv' && (() => {
@@ -566,9 +565,9 @@ export function LogTransferView({
                         y1={floorY}
                         x2={width - padR}
                         y2={floorY}
-                        stroke="#d97706"
-                        strokeWidth={1.2}
-                        strokeDasharray="5 3"
+                        stroke="#B4690E"
+                        strokeWidth={1.15}
+                        strokeDasharray="4 3"
                       />
                       <text
                         x={width - padR - 4}
@@ -576,7 +575,7 @@ export function LogTransferView({
                         textAnchor="end"
                         fontSize="9.5"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill="#b45309"
+                        fill="#8A510B"
                       >
                         σ_bg floor ({noiseFloorVal.toExponential(1)})
                       </text>
@@ -591,12 +590,13 @@ export function LogTransferView({
                     y1={padT}
                     x2={xScale(0)}
                     y2={padT + plotH}
-                    stroke="#cbd5e1"
-                    strokeDasharray="4 4"
+                    stroke="#D4D0C8"
+                    strokeWidth={0.75}
+                    strokeDasharray="3 3"
                   />
                 )}
 
-                {/* Semi-log data curves (clipped cleanly inside plot region) */}
+                {/* Semi-log data curves */}
                 <g clipPath="url(#semilog-plot-clip)">
                 {logMode === 'raw_pair' ? (
                   <>
@@ -608,9 +608,9 @@ export function LogTransferView({
                         )
                         .join(' ')}
                       fill="none"
-                      stroke="#64748b"
-                      strokeWidth={1.8}
-                      strokeDasharray="4 3"
+                      stroke="#525252"
+                      strokeWidth={1.3}
+                      strokeDasharray="3.5 2.5"
                     />
                     <path
                       d={sortedSpec
@@ -621,17 +621,17 @@ export function LogTransferView({
                         .join(' ')}
                       fill="none"
                       stroke={activeDefect.color}
-                      strokeWidth={2.2}
+                      strokeWidth={1.85}
                     />
                     {sortedSpec.map((p) => (
                       <circle
                         key={p.biasV}
                         cx={xScale(p.biasV)}
                         cy={yScaleLog(p.iDefect)}
-                        r={p.reliable ? 3.2 : 2.1}
-                        fill={p.reliable ? activeDefect.color : '#ffffff'}
-                        stroke={activeDefect.color}
-                        strokeWidth={1.3}
+                        r={p.reliable ? 2.8 : 2.0}
+                        fill={p.reliable ? activeDefect.color : '#FAF9F6'}
+                        stroke={p.reliable ? activeDefect.color : '#B4690E'}
+                        strokeWidth={1.2}
                         className="cursor-pointer"
                         onClick={() => handleSelectBiasV(p.biasV)}
                       />
@@ -639,7 +639,6 @@ export function LogTransferView({
                   </>
                 ) : (
                   <>
-                    {/* Background curves for secondary defects */}
                     {output.defects
                       .filter((d) => d.id !== activeDefect.id)
                       .map((d) => {
@@ -656,13 +655,12 @@ export function LogTransferView({
                             d={dPath}
                             fill="none"
                             stroke={d.color}
-                            strokeWidth={1.3}
-                            opacity={0.35}
+                            strokeWidth={1.2}
+                            opacity={0.52}
                           />
                         );
                       })}
 
-                    {/* Active defect primary log curve */}
                     <path
                       d={sortedSpec
                         .map((p, i) => {
@@ -672,10 +670,9 @@ export function LogTransferView({
                         .join(' ')}
                       fill="none"
                       stroke={activeDefect.color}
-                      strokeWidth={2.3}
+                      strokeWidth={1.9}
                     />
 
-                    {/* Sign-encoded markers: filled = positive (+), hollow = negative (−) */}
                     {sortedSpec.map((p) => {
                       const raw = logMode === 'idiff' ? p.iDiff : p.dIdV;
                       const isPos = raw >= 0;
@@ -684,11 +681,11 @@ export function LogTransferView({
                           key={p.biasV}
                           cx={xScale(p.biasV)}
                           cy={yScaleLog(raw)}
-                          r={p.reliable ? 3.5 : 2.2}
-                          fill={isPos ? activeDefect.color : '#ffffff'}
-                          stroke={activeDefect.color}
-                          strokeWidth={p.reliable ? 1.6 : 1.0}
-                          opacity={p.reliable ? 1 : 0.5}
+                          r={p.reliable ? 3.0 : 2.1}
+                          fill={isPos ? activeDefect.color : '#FAF9F6'}
+                          stroke={p.reliable ? activeDefect.color : '#B4690E'}
+                          strokeWidth={p.reliable ? 1.35 : 1.0}
+                          opacity={p.reliable ? 1 : 0.65}
                           className="cursor-pointer"
                           onClick={() => handleSelectBiasV(p.biasV)}
                         />
@@ -704,8 +701,8 @@ export function LogTransferView({
                   y1={padT}
                   x2={xScale(activeFrame.biasV)}
                   y2={padT + plotH}
-                  stroke="#0f172a"
-                  strokeWidth={1.3}
+                  stroke="#1A1A1A"
+                  strokeWidth={0.95}
                 />
 
                 {/* X-axis ticks */}
@@ -715,9 +712,9 @@ export function LogTransferView({
                     x={xScale(v)}
                     y={padT + plotH + 17}
                     textAnchor="middle"
-                    fontSize="10.5"
+                    fontSize="10"
                     fontFamily="IBM Plex Mono, monospace"
-                    fill="#475569"
+                    fill="#525252"
                   >
                     {v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)} V
                   </text>
@@ -726,8 +723,9 @@ export function LogTransferView({
                   x={padL + plotW / 2}
                   y={height - 4}
                   textAnchor="middle"
-                  fontSize="10.5"
-                  fill="#475569"
+                  fontSize="10"
+                  fontFamily="IBM Plex Sans, sans-serif"
+                  fill="#525252"
                 >
                   Sample Bias V_bias (V)
                 </text>
@@ -735,8 +733,9 @@ export function LogTransferView({
                   x={15}
                   y={padT + plotH / 2}
                   textAnchor="middle"
-                  fontSize="10.5"
-                  fill="#475569"
+                  fontSize="10"
+                  fontFamily="IBM Plex Sans, sans-serif"
+                  fill="#525252"
                   transform={`rotate(-90 15 ${padT + plotH / 2})`}
                 >
                   {logMode === 'idiff'
@@ -747,20 +746,20 @@ export function LogTransferView({
                 </text>
               </svg>
 
-              {/* Compact Legend Row */}
-              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+              {/* Quiet inline key */}
+              <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#525252]">
                 <div className="flex flex-wrap items-center gap-4">
                   {logMode === 'raw_pair' ? (
                     <>
                       <span className="inline-flex items-center gap-1.5">
                         <span
-                          className="w-3 h-0.5 inline-block"
+                          className="w-3 h-[1.5px] inline-block"
                           style={{ backgroundColor: activeDefect.color }}
                         />
                         |I_defect(V)|
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="w-3 h-0.5 border-t-2 border-dashed border-slate-500 inline-block" />
+                        <span className="w-3 h-0 border-t border-dashed border-[#525252] inline-block" />
                         |I_bg(V)| terrace
                       </span>
                     </>
@@ -768,118 +767,126 @@ export function LogTransferView({
                     <>
                       <span className="inline-flex items-center gap-1.5">
                         <span
-                          className="w-2.5 h-2.5 rounded-full inline-block"
+                          className="w-2 h-2 rounded-full inline-block"
                           style={{ backgroundColor: activeDefect.color }}
                         />
-                        Positive sign (+)
+                        Positive (+)
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span
-                          className="w-2.5 h-2.5 rounded-full inline-block bg-white border-2"
+                          className="w-2 h-2 rounded-full bg-[#FAF9F6] border inline-block"
                           style={{ borderColor: activeDefect.color }}
                         />
-                        Negative sign (−)
+                        Negative (−)
                       </span>
                     </>
                   )}
-                  <span className="inline-flex items-center gap-1.5 text-blue-800">
-                    <span className="w-3 h-2.5 inline-block bg-blue-100 border border-blue-300" />
-                    In-gap state window
+                  <span className="inline-flex items-center gap-1.5 text-[#1D4E89]">
+                    <span className="w-3 h-2 inline-block bg-[#DCE8F5] border border-[#A5C2E0]" />
+                    Inverted in-gap
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[#0F766E]">
+                    <span className="w-3 h-2 inline-block bg-[#DFF2EF] border border-[#99D5CC]" />
+                    Enhanced in-gap
                   </span>
                 </div>
-                <span className="font-mono tabular-nums text-slate-500">
+                <span className="font-mono tabular-nums">
                   Active V = {fmtV(activeFrame.biasV)}
                 </span>
               </div>
+
+              <figcaption className="fig-caption">
+                <strong>Figure 1.</strong> Semi-logarithmic magnitude curve for {activeDefect.label}.
+                Shaded bands denote contiguous bias windows consistent with candidate in-gap
+                electronic states; click any marker to move the active bias cursor.
+              </figcaption>
             </>
           ) : (
-            <div className="p-8 text-sm text-slate-500 border border-slate-200">
+            <div className="py-8 border-t border-b border-[#E5E5E5] text-sm font-serif text-[#525252]">
               No tracked defects available in the current stack.
             </div>
           )}
-        </section>
+        </figure>
 
-        {/* Right: Active Defect Joint Morphology + Spectroscopy + In-Gap State Summary */}
-        <aside className="bg-white border border-slate-200 divide-y divide-slate-200">
+        {/* Right: Active Defect Joint Morphology Summary */}
+        <aside className="xl:pl-10 xl:border-l border-[#E5E5E5] divide-y divide-[#E5E5E5]">
           {activeDefect ? (
             <>
-              <div className="p-4">
-                <div className="text-[11px] font-mono text-blue-700 font-semibold">
-                  Joint Morphology + Spectroscopy Classification · {activeDefect.id}
+              <div className="pb-5">
+                <div className="kicker text-[10px]">
+                  Joint Classification · {activeDefect.id}
                 </div>
-                <div className="text-base font-bold text-slate-950 mt-1 leading-snug">
+                <div className="font-serif text-xl font-medium text-[#1A1A1A] mt-1 leading-snug">
                   {activeDefect.morphology.jointClassification}
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-[#525252] mt-1">
                   {activeDefect.morphology.morphologyClass} · {activeDefect.clusterLabel}
                 </p>
               </div>
 
-              <div className="p-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="py-5 grid grid-cols-2 gap-4 text-xs">
                 <div>
-                  <div className="text-slate-500">FWHM / FOV Share</div>
-                  <div className="font-mono font-semibold tabular-nums text-slate-900 mt-0.5">
+                  <div className="text-[#525252]">FWHM / FOV share</div>
+                  <div className="font-mono font-medium tabular-nums text-[#1A1A1A] mt-0.5">
                     {activeDefect.morphology.fwhmNm.toFixed(1)} nm ({(activeDefect.morphology.fovFraction * 100).toFixed(0)}%)
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Aspect / Eccentricity</div>
-                  <div className="font-mono font-semibold tabular-nums text-slate-900 mt-0.5">
+                  <div className="text-[#525252]">Aspect / eccentricity</div>
+                  <div className="font-mono font-medium tabular-nums text-[#1A1A1A] mt-0.5">
                     {activeDefect.morphology.aspectRatio.toFixed(2)} · e={activeDefect.morphology.eccentricity.toFixed(2)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">+V / −V Polarity</div>
-                  <div className="font-mono text-slate-800 mt-0.5">
+                  <div className="text-[#525252]">+V / −V polarity</div>
+                  <div className="font-mono text-[#1A1A1A] mt-0.5">
                     {activeDefect.morphology.posBiasPolarity === 'dark_suppressed' ? 'Dark' : activeDefect.morphology.posBiasPolarity === 'bright_enhanced' ? 'Bright' : 'Flat'} /{' '}
                     {activeDefect.morphology.negBiasPolarity === 'dark_suppressed' ? 'Dark' : activeDefect.morphology.negBiasPolarity === 'bright_enhanced' ? 'Bright' : 'Flat'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Rectification Ratio</div>
-                  <div className="font-mono font-semibold tabular-nums text-slate-900 mt-0.5">
+                  <div className="text-[#525252]">Rectification ratio</div>
+                  <div className="font-mono font-medium tabular-nums text-[#1A1A1A] mt-0.5">
                     {activeDefect.morphology.rectificationRatio.toFixed(2)}× · {activeDefect.morphology.edgeProximity === 'near_border' ? 'Edge' : 'Interior'}
                   </div>
                 </div>
               </div>
 
               {/* Identified In-Gap Bias Ranges */}
-              <div className="p-4 space-y-2.5">
+              <div className="pt-5 space-y-3">
                 <div className="flex items-baseline justify-between">
-                  <h3 className="text-xs font-semibold text-slate-900">
-                    Possible In-Gap State Bias Ranges
-                  </h3>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                  <h3 className="kicker text-[10px]">Candidate In-Gap Ranges</h3>
+                  <span className="text-[11px] font-mono tabular-nums text-[#525252]">
                     {activeDefect.inGapWindows.length} detected
                   </span>
                 </div>
 
                 {activeDefect.inGapWindows.length > 0 ? (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-[#E5E5E5] border-t border-b border-[#E5E5E5]">
                     {activeDefect.inGapWindows.map((win, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => handleSelectBiasV(win.peakV)}
-                        className="w-full text-left p-2.5 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition-colors"
+                        className="w-full text-left py-2.5 px-1 hover:bg-[#EDF1F6]/60 transition-colors"
                       >
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-xs font-mono font-semibold tabular-nums text-slate-950">
+                          <span className="text-xs font-mono font-medium tabular-nums text-[#1A1A1A]">
                             {fmtV(win.startV)} → {fmtV(win.endV)}
                           </span>
                           <span
-                            className={`text-[11px] font-mono font-medium ${
+                            className={`text-[11px] font-mono ${
                               win.confidence === 'high'
-                                ? 'text-emerald-700'
+                                ? 'text-[#0F766E] font-medium'
                                 : win.confidence === 'moderate'
-                                  ? 'text-blue-700'
-                                  : 'text-amber-700'
+                                  ? 'text-[#1D4E89] font-medium'
+                                  : 'text-[#B4690E]'
                             }`}
                           >
                             Peak {fmtV(win.peakV)} · CNR {win.peakCnr.toFixed(1)}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-600 mt-1">
+                        <div className="text-[11px] text-[#525252] mt-0.5">
                           {win.mechanism} · dI/dV {win.peakDidV >= 0 ? '+' : ''}
                           {win.peakDidV.toFixed(2)} {unitLabel}/V
                         </div>
@@ -887,80 +894,79 @@ export function LogTransferView({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs font-serif italic text-[#525252]">
                     No contiguous sub-gap bias interval exceeded the reliability threshold (CNR ≥ {params.cnrThreshold.toFixed(1)}).
                   </p>
                 )}
               </div>
             </>
           ) : (
-            <div className="p-5 text-xs text-slate-500">Select a defect to view joint classification.</div>
+            <div className="py-5 text-xs text-[#525252]">Select a defect to view joint classification.</div>
           )}
         </aside>
       </div>
 
       {/* PANEL 2: Joint Current-Map Morphology & Spectroscopy Classification Table */}
-      <section className="bg-white border border-slate-200">
-        <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-baseline justify-between gap-2">
+      <section className="pb-10 border-b border-[#E5E5E5]">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Defect Classification Matrix · Current-Map Morphology + I–V / dI/dV Spectroscopy
+            <p className="kicker text-[10.5px]">Table 1</p>
+            <h2 className="font-serif text-xl font-medium text-[#1A1A1A] mt-0.5">
+              Defect Classification Matrix · Morphology &amp; Spectroscopy
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Synthesizes spatial FWHM, aspect ratio, bias polarity, estimated dI/dV resonances, and detected in-gap voltage ranges.
-            </p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-slate-500">
+          <span className="text-xs font-mono tabular-nums text-[#525252]">
             {output.defects.length} tracked {output.defects.length === 1 ? 'defect' : 'defects'} · {output.fovNm.toFixed(0)} nm FOV
           </span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="booktabs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-medium">
-                <th className="py-2.5 px-4">ID</th>
-                <th className="py-2.5 px-4">Joint Classification</th>
-                <th className="py-2.5 px-4">FWHM / Aspect</th>
-                <th className="py-2.5 px-4">+V / −V Contrast</th>
-                <th className="py-2.5 px-4">Peak |dI/dV|</th>
-                <th className="py-2.5 px-4">In-Gap Bias Ranges</th>
+              <tr>
+                <th>ID</th>
+                <th>Joint Classification</th>
+                <th className="num">FWHM (nm)</th>
+                <th className="num">Aspect</th>
+                <th>+V / −V Contrast</th>
+                <th className="num">Peak dI/dV ({unitLabel}/V)</th>
+                <th>In-Gap Bias Ranges</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {output.defects.map((d) => {
                 const maxDidV = d.spectrum.reduce(
                   (m, s) => (Math.abs(s.dIdV) > Math.abs(m) ? s.dIdV : m),
                   0
                 );
+                const isSel = d.id === activeDefect?.id;
                 return (
                   <tr
                     key={d.id}
                     onClick={() => onSelectDefect(d.id)}
                     className={`cursor-pointer transition-colors ${
-                      d.id === activeDefect?.id ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                      isSel ? 'bg-[#EDF1F6]/80' : 'hover:bg-[#F3F1EC]/60'
                     }`}
                   >
-                    <td className="py-2.5 px-4 font-mono font-semibold text-slate-950 whitespace-nowrap">
+                    <td className="font-mono font-medium whitespace-nowrap text-[#1A1A1A]">
                       <span
-                        className="w-2.5 h-2.5 inline-block rounded-xs mr-2 align-middle"
+                        className="w-2.5 h-2.5 inline-block mr-2 align-middle"
                         style={{ backgroundColor: d.color }}
                       />
                       {d.id}
                     </td>
-                    <td className="py-2.5 px-4 font-medium text-slate-900">
+                    <td className="font-medium text-[#1A1A1A]">
                       {d.morphology.jointClassification}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                      {d.morphology.fwhmNm.toFixed(1)} nm · AR {d.morphology.aspectRatio.toFixed(2)}
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">
+                    <td className="num">{d.morphology.fwhmNm.toFixed(1)}</td>
+                    <td className="num text-[#525252]">{d.morphology.aspectRatio.toFixed(2)}</td>
+                    <td className="text-[#525252] whitespace-nowrap">
                       {fmtPolarity(d.morphology.posBiasPolarity)} / {fmtPolarity(d.morphology.negBiasPolarity)}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                    <td className="num whitespace-nowrap">
                       {maxDidV >= 0 ? '+' : ''}
-                      {maxDidV.toFixed(2)} {unitLabel}/V
+                      {maxDidV.toFixed(2)}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-blue-800">
+                    <td className="font-mono tabular-nums text-[#1E3A5F]">
                       {d.inGapWindows.length > 0
                         ? d.inGapWindows
                             .map((w) => `[${w.startV.toFixed(1)}, ${w.endV.toFixed(1)} V]`)
@@ -976,22 +982,22 @@ export function LogTransferView({
       </section>
 
       {/* PANEL 3: Cross-Dataset & Bias-Dependent SPM Transferability Testing */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Left: Real MoS2 Multi-Scale & Forward/Reverse Sweep Transfer Matrix */}
-        <section className="bg-white border border-slate-200">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Cross-Dataset Transfer Matrix (MoS₂ Datasets 1, 3 &amp; 4)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Tests FOV scale transfer (85 nm ↔ 10 nm) and forward/reverse sweep repeatability (+2V→−2V vs −2V→+2V).
-              </p>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+        {/* Left: Real MoS2 Multi-Scale Transfer Matrix */}
+        <section className="space-y-4">
+          <div>
+            <p className="kicker text-[10.5px]">Table 2</p>
+            <h2 className="font-serif text-xl font-medium text-[#1A1A1A] mt-0.5">
+              Cross-Dataset Transfer Matrix
+            </h2>
+            <p className="font-serif text-[13.5px] text-[#525252] mt-1">
+              Evaluates FOV scale transfer (85 nm ↔ 10 nm) and forward/reverse sweep repeatability
+              across Datasets 1, 3, and 4.
+            </p>
           </div>
 
-          <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-600 mr-1">Load &amp; Benchmark:</span>
+          <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+            <span className="kicker text-[10px]">Benchmark:</span>
             {BUNDLED_DATASETS.map((ds) => {
               const isAct = activeSource === 'png' && activeBundledId === ds.id;
               const evaluated = Boolean(benchmarks[ds.id]);
@@ -1001,15 +1007,15 @@ export function LogTransferView({
                   type="button"
                   disabled={isLoadingPng}
                   onClick={() => onSelectBundledDataset(ds.id)}
-                  className={`px-3 py-1.5 text-xs font-mono border rounded transition-colors whitespace-nowrap disabled:opacity-50 ${
+                  className={`pb-0.5 font-mono border-b transition-colors whitespace-nowrap disabled:opacity-40 ${
                     isAct
-                      ? 'bg-blue-700 text-white border-blue-700 font-semibold'
+                      ? 'text-[#1E3A5F] border-[#1E3A5F] font-medium'
                       : evaluated
-                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        ? 'text-[#1A1A1A] border-[#C9C6BE] hover:border-[#1E3A5F]'
+                        : 'text-[#525252] border-transparent hover:text-[#1A1A1A]'
                   }`}
                 >
-                  {ds.shortLabel} ({ds.fovNm} nm{ds.sweepDirection === 'ascending' ? ' Rev' : ''})
+                  {ds.shortLabel} ({ds.fovNm} nm{ds.sweepDirection === 'ascending' ? ' rev' : ''})
                   {evaluated ? ' ✓' : ''}
                 </button>
               );
@@ -1017,38 +1023,36 @@ export function LogTransferView({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="booktabs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-medium">
-                  <th className="py-2 px-3">Dataset</th>
-                  <th className="py-2 px-3">FOV / Sweep</th>
-                  <th className="py-2 px-3">Defects</th>
-                  <th className="py-2 px-3">Max Drift</th>
-                  <th className="py-2 px-3">Max CNR</th>
-                  <th className="py-2 px-3">In-Gap Window</th>
+                <tr>
+                  <th>Dataset</th>
+                  <th>FOV / Sweep</th>
+                  <th className="num">Defects</th>
+                  <th className="num">Drift (nm)</th>
+                  <th className="num">Max CNR</th>
+                  <th>In-Gap</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+              <tbody>
                 {benchmarkList.length > 0 ? (
                   benchmarkList.map((b) => (
-                    <tr key={b.key} className="hover:bg-slate-50">
-                      <td className="py-2 px-3 font-sans font-semibold text-slate-900">
-                        {b.label}
-                      </td>
-                      <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                    <tr key={b.key}>
+                      <td className="font-medium text-[#1A1A1A]">{b.label}</td>
+                      <td className="font-mono text-[#525252] whitespace-nowrap">
                         {b.fovNm.toFixed(0)} nm · {b.sweepOrder === 'ascending' ? '−V→+V' : '+V→−V'}
                       </td>
-                      <td className="py-2 px-3 text-slate-800">{b.defectCount}</td>
-                      <td className="py-2 px-3 text-slate-700">{b.maxDriftNm.toFixed(2)} nm</td>
-                      <td className="py-2 px-3 text-emerald-700 font-semibold">
+                      <td className="num">{b.defectCount}</td>
+                      <td className="num">{b.maxDriftNm.toFixed(2)}</td>
+                      <td className="num text-[#1E3A5F] font-medium">
                         {b.maxCnr.toFixed(2)}
                       </td>
-                      <td className="py-2 px-3 text-blue-800">{b.inGapSummary}</td>
+                      <td className="font-mono text-[#525252]">{b.inGapSummary}</td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="py-4 px-4 text-slate-500 font-sans">
+                    <td colSpan={6} className="py-4 text-[#525252] italic font-serif">
                       Switch between Datasets 1, 3, and 4 above to record side-by-side metrics.
                     </td>
                   </tr>
@@ -1058,29 +1062,29 @@ export function LogTransferView({
           </div>
         </section>
 
-        {/* Right: Cross-Modality Bias-Dependent SPM Transferability Tester */}
-        <section className="bg-white border border-slate-200 p-5 space-y-4">
+        {/* Right: Cross-Modality SPM Transferability Tester */}
+        <section className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
-                <FlaskConical className="w-4 h-4 text-blue-700" aria-hidden="true" />
-                Bias-Dependent SPM Modality Transferability Stress Test
+              <p className="kicker text-[10.5px]">Generalization</p>
+              <h2 className="font-serif text-xl font-medium text-[#1A1A1A] mt-0.5">
+                SPM Modality Transferability Stress Test
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Runs the unmodified registration + multi-scale DoG + annulus + log/dI/dV pipeline on controlled STM/STS, KPFM/EFM, and high-drift reverse-sweep cAFM stacks.
+              <p className="font-serif text-[13.5px] text-[#525252] mt-1">
+                Executes the unmodified registration, DoG detection, annulus, and semi-log/dI/dV
+                pipeline on controlled STM/STS, KPFM/EFM, and high-drift reverse-sweep cAFM stacks.
               </p>
             </div>
             <button
               type="button"
               onClick={handleRunAllTransferTests}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-950 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#152B47] transition-colors whitespace-nowrap shrink-0"
             >
-              <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              Run All 3 Modalities
+              Run all 3 modalities
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-l border-[#C9C6BE]">
             {(
               [
                 { id: 'stm_sts', label: 'STM / STS dI/dV', meta: '15 nm · ±1.5 V' },
@@ -1095,86 +1099,84 @@ export function LogTransferView({
                   key={m.id}
                   type="button"
                   onClick={() => handleRunTransferTest(m.id)}
-                  className={`text-left p-2.5 border transition-colors ${
+                  className={`text-left p-3 border-r border-b border-[#C9C6BE] transition-colors ${
                     isSel
-                      ? 'bg-blue-50 border-blue-500'
-                      : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[#EDF1F6]'
+                      : 'bg-transparent hover:bg-[#F3F1EC]/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-semibold text-slate-900">{m.label}</span>
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className={`text-xs font-medium ${isSel ? 'text-[#1E3A5F]' : 'text-[#1A1A1A]'}`}>
+                      {m.label}
+                    </span>
                     {res && (
-                      <CheckCircle2
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          res.passed ? 'text-emerald-600' : 'text-amber-600'
-                        }`}
-                        aria-hidden="true"
-                      />
+                      <span className={`text-[10.5px] font-mono font-medium ${res.passed ? 'text-[#0F766E]' : 'text-[#B4690E]'}`}>
+                        {res.passed ? 'Pass' : 'Partial'}
+                      </span>
                     )}
                   </div>
-                  <div className="text-[11px] font-mono text-slate-500 mt-0.5">{m.meta}</div>
+                  <div className="text-[11px] font-mono text-[#525252] mt-0.5">{m.meta}</div>
                 </button>
               );
             })}
           </div>
 
           {activeTransferResult && (
-            <div className="border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="border-t border-[#1A1A1A] border-b border-b-[#1A1A1A] py-4 space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="text-xs font-semibold text-slate-900">
-                  {activeTransferResult.title} · {activeTransferResult.biasRangeLabel}
+                <div className="text-xs font-medium text-[#1A1A1A]">
+                  {activeTransferResult.title} · <span className="font-mono text-[#525252]">{activeTransferResult.biasRangeLabel}</span>
                 </div>
                 <span
-                  className={`text-xs font-mono font-semibold ${
-                    activeTransferResult.passed ? 'text-emerald-700' : 'text-amber-700'
+                  className={`text-xs font-mono font-medium ${
+                    activeTransferResult.passed ? 'text-[#0F766E]' : 'text-[#B4690E]'
                   }`}
                 >
-                  {activeTransferResult.passed ? '● Transfer Verified' : '▲ Partial Transfer'} (
+                  {activeTransferResult.passed ? 'Transfer verified' : 'Partial transfer'} (
                   {activeTransferResult.computeMs} ms)
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono tabular-nums">
                 <div>
-                  <div className="font-sans text-[11px] text-slate-500">Centroid Error</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">
+                  <div className="font-sans text-[11px] text-[#525252]">Centroid error</div>
+                  <div className="font-medium text-[#1A1A1A] mt-0.5">
                     {activeTransferResult.centroidErrorNm !== null
                       ? `${activeTransferResult.centroidErrorNm.toFixed(2)} nm`
                       : 'Missed'}
                   </div>
                 </div>
                 <div>
-                  <div className="font-sans text-[11px] text-slate-500">Drift Tracked</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">
+                  <div className="font-sans text-[11px] text-[#525252]">Drift tracked</div>
+                  <div className="font-medium text-[#1A1A1A] mt-0.5">
                     {activeTransferResult.peakDriftRecoveredNm.toFixed(2)} /{' '}
                     {activeTransferResult.peakDriftInjectedNm.toFixed(1)} nm
                   </div>
                 </div>
                 <div>
-                  <div className="font-sans text-[11px] text-slate-500">Peak CNR</div>
-                  <div className="font-semibold text-emerald-700 mt-0.5">
+                  <div className="font-sans text-[11px] text-[#525252]">Peak CNR</div>
+                  <div className="font-medium text-[#1E3A5F] mt-0.5">
                     {activeTransferResult.maxCnr.toFixed(2)}
                   </div>
                 </div>
                 <div>
-                  <div className="font-sans text-[11px] text-slate-500">Recovered In-Gap</div>
-                  <div className="font-semibold text-blue-800 mt-0.5 truncate" title={activeTransferResult.recoveredWindows}>
+                  <div className="font-sans text-[11px] text-[#525252]">Recovered in-gap</div>
+                  <div className="font-medium text-[#1A1A1A] mt-0.5 truncate" title={activeTransferResult.recoveredWindows}>
                     {activeTransferResult.recoveredWindows}
                   </div>
                 </div>
               </div>
 
-              <div className="text-xs text-slate-600 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-[#525252] pt-3 border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Joint Label: <strong className="text-slate-900">{activeTransferResult.recoveredJointClass}</strong>
+                  Joint label: <strong className="text-[#1A1A1A] font-medium">{activeTransferResult.recoveredJointClass}</strong>
                 </span>
                 <button
                   type="button"
                   onClick={onOpenIbwStudio}
-                  className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium whitespace-nowrap"
+                  className="text-[#1E3A5F] hover:underline underline-offset-4 font-medium whitespace-nowrap"
                 >
-                  Upload Custom SPM .ibw
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  Upload custom SPM .ibw →
                 </button>
               </div>
             </div>
