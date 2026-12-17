@@ -1,6 +1,10 @@
 # MoS₂ c-AFM Defect Tracker
 
+<<<<<<< HEAD
 **Live Demo:** https://mevikash.github.io/MoS2-cAFM-Lab/
+=======
+Live site: https://mevikash.github.io/MoS2-cAFM-Lab/
+>>>>>>> upstream/main
 
 A 100% client-side Vite + React + TypeScript workbench for tracking and spectroscopically analyzing bias-dependent defect states in monolayer/few-layer MoS₂ from conductive atomic force microscopy (c-AFM) stacks. Built for **UC Merced ML-SPM Hackathon 3 — Challenge 1.24: Defect-Induced Electronic States in MoS₂ Using Conductive Atomic Force Microscopy**.
 
