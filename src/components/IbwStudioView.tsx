@@ -166,10 +166,10 @@ export function IbwStudioView({
         <div className="space-y-6">
           <div className="space-y-3">
             <p className="kicker">
-              UC Merced ML-SPM Hackathon 3 · Asylum Research Igor Binary Wave (.ibw)
+              Paper Mouth · UC Merced ML-SPM Hackathon 3
             </p>
             <h1 className="text-3xl sm:text-[40px] font-medium tracking-[-0.015em] text-[#1A1A1A] leading-[1.14] max-w-[24ch]">
-              Defect-Induced Electronic States in MoS₂
+              c-AFM Defect-Induced Electronic States  in MoS₂
             </h1>
             <p className="font-serif text-[17px] text-[#525252] leading-[1.6] prose-measure pt-1">
               Ingest raw <code className="font-mono text-[13.5px] text-[#1A1A1A]">.ibw</code> scans
