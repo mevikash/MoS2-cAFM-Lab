@@ -210,3 +210,37 @@ test('assembleIbwStack handles Dataset 4 (0563-0644) reverse sweep with constant
   assert.equal(out.sweepOrder, 'ascending');
   assert.ok(out.defects.length >= 1, `Expected >=1 defect in Dataset 4 IBW, got ${out.defects.length}`);
 });
+
+test('alignAndAverageTraceRetrace removes lateral piezo hysteresis before averaging', async () => {
+  const { alignAndAverageTraceRetrace } = await import('./ibwRunner');
+  const size = 64;
+  const shiftPx = 3.0;
+  const trace = new Float32Array(size * size);
+  const retrace = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      trace[y * size + x] = 5.0 * Math.exp(-((x - 30) ** 2 + (y - 32) ** 2) / (2 * 2.5 * 2.5));
+      retrace[y * size + x] = 5.0 * Math.exp(-((x - (30 + shiftPx)) ** 2 + (y - 32) ** 2) / (2 * 2.5 * 2.5));
+    }
+  }
+  const res = alignAndAverageTraceRetrace(trace, retrace, size);
+  assert.equal(res.aligned, true);
+  assert.ok(Math.abs(res.dxPx - shiftPx) < 0.35, `expected dxPx~${shiftPx}, got ${res.dxPx}`);
+  assert.ok(Math.abs(res.dyPx) < 0.35, `expected dyPx~0, got ${res.dyPx}`);
+  // Aligned peak at (30, 32) should stay near 5.0 (naive unaligned average would drop to ~3.7)
+  assert.ok(res.averaged[32 * size + 30] > 4.6, `expected sharp peak > 4.6, got ${res.averaged[32 * size + 30]}`);
+});
+
+test('generatePythonRepoFiles emits valid Python with --ibw_dir and --data_dir support', async () => {
+  const { generatePythonRepoFiles } = await import('../utils/export');
+  const { DEFAULT_PIPELINE_PARAMS } = await import('./types');
+  const files = generatePythonRepoFiles(DEFAULT_PIPELINE_PARAMS);
+  const runPy = files.find((f) => f.path === 'run_pipeline.py')?.content ?? '';
+  const regPy = files.find((f) => f.path === 'src/registration.py')?.content ?? '';
+  const ibwPy = files.find((f) => f.path === 'src/ibw_loader.py')?.content ?? '';
+  assert.ok(runPy.includes('--ibw_dir') && runPy.includes('--data_dir'));
+  assert.ok(runPy.includes('load_ibw_pairs'));
+  assert.ok(regPy.includes('clamp_unit'));
+  assert.ok(regPy.includes('registration_source'));
+  assert.ok(ibwPy.includes('use_note_bias'));
+});

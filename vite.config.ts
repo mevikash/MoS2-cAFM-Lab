@@ -5,8 +5,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'MoS2-cAFM-Experimental';
   return {
-    base: process.env.GITHUB_ACTIONS ? '/MoS2-cAFM-Lab/' : '/',
+    base: process.env.GITHUB_ACTIONS ? `/${repoName}/` : '/',
     plugins: [
       react(),
       tailwindcss(),

@@ -6,6 +6,7 @@
  *      paired ZSensor/Height topography (nm), and ±20 nA saturation flags.
  */
 
+import { phaseCrossCorrelation2D, shiftImageBilinear } from './dsp';
 import {
   createSyntheticAsylumIbw,
   HACKATHON_DATASET_PRESETS,
@@ -100,11 +101,13 @@ export function normalizeRobustToUnit(src: Float32Array): Float32Array {
   return out;
 }
 
-/** Extract selected current plane (in Amperes) and preferred topography plane (in meters) from a parsed IBW wave. */
+/** Extract selected current plane (in Amperes) and preferred topography plane (in meters) from a parsed IBW wave.
+ * When `selection === 'current_avg'`, returns both raw Trace and Retrace so `alignAndAverageTraceRetrace`
+ * can correct lateral piezo hysteresis before averaging on the target square grid. */
 function extractWavePlanes(
   wave: ParsedIbwWave,
   selection: IbwChannelSelection
-): { currentA: Float32Array; topoM: Float32Array | null } {
+): { currentA: Float32Array; retraceA: Float32Array | null; topoM: Float32Array | null } {
   const curTraceIdx = wave.channels.findIndex((c) => c.kind === 'current' && c.direction === 'trace');
   const curRetraceIdx = wave.channels.findIndex((c) => c.kind === 'current' && c.direction === 'retrace');
   const anyCurIdx = wave.channels.findIndex((c) => c.kind === 'current');
@@ -113,13 +116,12 @@ function extractWavePlanes(
   const retraceIdx = curRetraceIdx >= 0 ? curRetraceIdx : traceIdx;
 
   let currentA: Float32Array;
+  let retraceA: Float32Array | null = null;
   if (selection === 'current_retrace') {
     currentA = wave.channelData[retraceIdx];
   } else if (selection === 'current_avg' && retraceIdx !== traceIdx) {
-    const a = wave.channelData[traceIdx];
-    const b = wave.channelData[retraceIdx];
-    currentA = new Float32Array(a.length);
-    for (let i = 0; i < a.length; i++) currentA[i] = 0.5 * (a[i] + b[i]);
+    currentA = wave.channelData[traceIdx];
+    retraceA = wave.channelData[retraceIdx];
   } else {
     currentA = wave.channelData[traceIdx];
   }
@@ -136,7 +138,39 @@ function extractWavePlanes(
 
   return {
     currentA,
+    retraceA,
     topoM: anyTopoIdx >= 0 ? wave.channelData[anyTopoIdx] : null,
+  };
+}
+
+/**
+ * Align Retrace onto Trace via 2D phase cross-correlation before averaging to prevent
+ * lateral piezo hysteresis from blurring defects when combining trace & retrace.
+ */
+export function alignAndAverageTraceRetrace(
+  trace: Float32Array,
+  retrace: Float32Array,
+  size: number,
+  minQuality = 0.2
+): { averaged: Float32Array; dxPx: number; dyPx: number; quality: number; aligned: boolean } {
+  const maxShiftPx = Math.max(4, Math.round(size * 0.08));
+  const traceNorm = normalizeRobustToUnit(trace);
+  const retraceNorm = normalizeRobustToUnit(retrace);
+  const corr = phaseCrossCorrelation2D(traceNorm, retraceNorm, size, maxShiftPx);
+  const useShift = corr.quality >= minQuality;
+  const shiftedRetrace = useShift
+    ? shiftImageBilinear(retrace, size, -corr.dx, -corr.dy, 'edge')
+    : retrace;
+  const averaged = new Float32Array(trace.length);
+  for (let i = 0; i < trace.length; i++) {
+    averaged[i] = 0.5 * (trace[i] + shiftedRetrace[i]);
+  }
+  return {
+    averaged,
+    dxPx: Number(corr.dx.toFixed(3)),
+    dyPx: Number(corr.dy.toFixed(3)),
+    quality: Number(corr.quality.toFixed(3)),
+    aligned: useShift,
   };
 }
 
@@ -250,8 +284,12 @@ export function assembleIbwStack(
     scanOrderInBias: 1 | 2,
     fallbackIdx: number
   ): DecodedScanFrame => {
-    const { currentA, topoM } = extractWavePlanes(w, config.channelSelection);
-    const resampledA = resamplePlaneBilinear(currentA, w.rows, w.cols, targetSize);
+    const { currentA, retraceA, topoM } = extractWavePlanes(w, config.channelSelection);
+    let resampledA = resamplePlaneBilinear(currentA, w.rows, w.cols, targetSize);
+    if (retraceA) {
+      const resampledRetraceA = resamplePlaneBilinear(retraceA, w.rows, w.cols, targetSize);
+      resampledA = alignAndAverageTraceRetrace(resampledA, resampledRetraceA, targetSize).averaged;
+    }
 
     // Physical current in nanoamperes (nA)
     const physicalDataNa = new Float32Array(resampledA.length);

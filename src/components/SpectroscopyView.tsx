@@ -31,30 +31,40 @@ export function SpectroscopyView({
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 pb-4 border-b border-slate-200">
+    <div className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-8 pb-8 space-y-10">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#E5E5E5]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Module 3: Local I–V Extraction & CNR Reliability Flagging
+          <p className="kicker">Module 3</p>
+          <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.01em] text-[#1A1A1A] mt-1">
+            Local I–V Extraction &amp; CNR Reliability Flagging
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Concentric aperture sampling (r₁ core vs. r₂–r₃ local MoS₂ terrace annulus) with automated Contrast-to-Noise Ratio flagging across the bandgap.
+          <p className="font-serif text-[15px] text-[#525252] mt-1.5 prose-measure">
+            Concentric aperture sampling (r₁ core versus r₂–r₃ local MoS₂ terrace annulus) with
+            automated contrast-to-noise ratio flagging across the bandgap.
           </p>
         </div>
 
         {/* Defect Selector Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-md">
+        <div className="flex items-center border border-[#C9C6BE] divide-x divide-[#C9C6BE] overflow-x-auto">
           {output.defects.map((d) => (
             <button
               key={d.id}
               type="button"
               onClick={() => onSelectDefect(d.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs transition-colors whitespace-nowrap shrink-0 ${
                 activeDefect?.id === d.id
-                  ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1E3A5F] text-white font-medium'
+                  : 'text-[#525252] hover:text-[#1A1A1A]'
               }`}
             >
+              <span
+                className="w-2 h-2 inline-block shrink-0"
+                style={{
+                  backgroundColor: d.color,
+                  outline: activeDefect?.id === d.id ? '1px solid rgba(255,255,255,0.75)' : 'none',
+                }}
+              />
               {d.label}
             </button>
           ))}
@@ -62,30 +72,29 @@ export function SpectroscopyView({
       </div>
 
       {/* Concentric Annulus Geometry Controls + Schematic */}
-      <div className="bg-white border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-[200px_1fr] gap-6 items-center">
-        {/* Clean inline SVG schematic of concentric r1, r2, r3 */}
-        <div className="flex flex-col items-center">
-          <svg viewBox="0 0 120 120" className="w-32 h-32" role="img" aria-label="Concentric annulus geometry diagram">
-            <circle cx={60} cy={60} r={50} fill="#fef3c7" stroke="#d97706" strokeWidth={1.5} />
-            <circle cx={60} cy={60} r={30} fill="#ffffff" stroke="#d97706" strokeWidth={1.2} strokeDasharray="3 2" />
-            <circle cx={60} cy={60} r={16} fill="#dbeafe" stroke="#2563eb" strokeWidth={1.6} />
-            <text x={60} y={63} textAnchor="middle" fontSize="9" fontFamily="IBM Plex Mono, monospace" fill="#1d4ed8" fontWeight="600">
+      <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-8 items-center pb-8 border-b border-[#E5E5E5]">
+        <figure className="flex flex-col items-center m-0">
+          <svg viewBox="0 0 120 120" className="w-28 h-28" role="img" aria-label="Concentric annulus geometry diagram">
+            <circle cx={60} cy={60} r={48} fill="#F6EBD8" stroke="#B4690E" strokeWidth={1.25} />
+            <circle cx={60} cy={60} r={29} fill="#FAF9F6" stroke="#B4690E" strokeWidth={1} strokeDasharray="3 2" />
+            <circle cx={60} cy={60} r={15} fill="#DCE8F5" stroke="#1D4E89" strokeWidth={1.5} />
+            <text x={60} y={63} textAnchor="middle" fontSize="9" fontFamily="IBM Plex Mono, monospace" fill="#1D4E89" fontWeight="600">
               r₁
             </text>
-            <text x={60} y={24} textAnchor="middle" fontSize="8.5" fontFamily="IBM Plex Mono, monospace" fill="#b45309">
+            <text x={60} y={24} textAnchor="middle" fontSize="8" fontFamily="IBM Plex Mono, monospace" fill="#8A510B">
               r₂–r₃ bg
             </text>
           </svg>
-          <span className="text-[11px] font-mono text-slate-500 mt-1">
+          <span className="text-[11px] font-mono text-[#525252] mt-1.5">
             I_diff = μ(r₁) − μ(r₂..r₃)
           </span>
-        </div>
+        </figure>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <label htmlFor="spec-r1" className="font-medium text-slate-700">Core r₁</label>
-              <span className="font-mono tabular-nums text-slate-900">{params.r1CoreNm.toFixed(1)} nm</span>
+              <label htmlFor="spec-r1" className="text-[#525252]">Core r₁</label>
+              <span className="font-mono tabular-nums text-[#1A1A1A]">{params.r1CoreNm.toFixed(1)} nm</span>
             </div>
             <input
               id="spec-r1"
@@ -99,14 +108,14 @@ export function SpectroscopyView({
                 const gap = output.fovNm <= 20 ? 0.4 : 2.0;
                 onUpdateParams({ r1CoreNm: v, r2InnerNm: Math.max(params.r2InnerNm, Number((v + gap).toFixed(1))) });
               }}
-              className="w-full accent-blue-600"
+              className="w-full"
             />
           </div>
 
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <label htmlFor="spec-r2" className="font-medium text-slate-700">Buffer Inner r₂</label>
-              <span className="font-mono tabular-nums text-slate-900">{params.r2InnerNm.toFixed(1)} nm</span>
+              <label htmlFor="spec-r2" className="text-[#525252]">Buffer inner r₂</label>
+              <span className="font-mono tabular-nums text-[#1A1A1A]">{params.r2InnerNm.toFixed(1)} nm</span>
             </div>
             <input
               id="spec-r2"
@@ -120,14 +129,14 @@ export function SpectroscopyView({
                 const gap = output.fovNm <= 20 ? 0.5 : 3.0;
                 onUpdateParams({ r2InnerNm: v, r3OuterNm: Math.max(params.r3OuterNm, Number((v + gap).toFixed(1))) });
               }}
-              className="w-full accent-blue-600"
+              className="w-full"
             />
           </div>
 
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <label htmlFor="spec-r3" className="font-medium text-slate-700">Annulus Outer r₃</label>
-              <span className="font-mono tabular-nums text-slate-900">{params.r3OuterNm.toFixed(1)} nm</span>
+              <label htmlFor="spec-r3" className="text-[#525252]">Annulus outer r₃</label>
+              <span className="font-mono tabular-nums text-[#1A1A1A]">{params.r3OuterNm.toFixed(1)} nm</span>
             </div>
             <input
               id="spec-r3"
@@ -137,14 +146,14 @@ export function SpectroscopyView({
               step={output.fovNm <= 20 ? 0.1 : 0.5}
               value={params.r3OuterNm}
               onChange={(e) => onUpdateParams({ r3OuterNm: Number(e.target.value) })}
-              className="w-full accent-blue-600"
+              className="w-full"
             />
           </div>
 
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <label htmlFor="spec-cnr" className="font-medium text-slate-700">CNR Cutoff</label>
-              <span className="font-mono tabular-nums text-amber-700 font-semibold">{params.cnrThreshold.toFixed(1)}</span>
+              <label htmlFor="spec-cnr" className="text-[#525252]">CNR cutoff</label>
+              <span className="font-mono tabular-nums text-[#1E3A5F] font-medium">{params.cnrThreshold.toFixed(1)}</span>
             </div>
             <input
               id="spec-cnr"
@@ -154,7 +163,7 @@ export function SpectroscopyView({
               step={0.2}
               value={params.cnrThreshold}
               onChange={(e) => onUpdateParams({ cnrThreshold: Number(e.target.value) })}
-              className="w-full accent-blue-600"
+              className="w-full"
             />
           </div>
         </div>
@@ -162,36 +171,36 @@ export function SpectroscopyView({
 
       {/* Main Spectroscopy Charts Grid */}
       {activeDefect && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 p-4">
-            <SpectraChart
-              defects={output.defects}
-              activeDefectId={activeDefect.id}
-              quantity="idiff"
-              activeBiasV={activeFrame.biasV}
-              cnrThreshold={params.cnrThreshold}
-              onSelectBiasV={handleSelectBiasV}
-              height={250}
-              title={`Local Background-Subtracted I_diff(V) Across All Defects (${output.currentUnit})`}
-              yAxisLabel={`I_diff (${output.currentUnit})`}
-            />
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 pb-10 border-b border-[#E5E5E5]">
+          <SpectraChart
+            defects={output.defects}
+            activeDefectId={activeDefect.id}
+            quantity="idiff"
+            activeBiasV={activeFrame.biasV}
+            cnrThreshold={params.cnrThreshold}
+            onSelectBiasV={handleSelectBiasV}
+            height={250}
+            title={`Local Background-Subtracted I_diff(V) Across All Defects`}
+            yAxisLabel={`I_diff (${output.currentUnit})`}
+            figureLabel="Figure 1."
+            caption={`Differential current curves extracted across all tracked sites, with ${activeDefect.label} emphasized. Each site retains its assigned color across maps and spectra.`}
+          />
 
-          <div className="bg-white border border-slate-200 p-4">
-            <SpectraChart
-              defects={[activeDefect]}
-              activeDefectId={activeDefect.id}
-              quantity="raw_pair"
-              activeBiasV={activeFrame.biasV}
-              cnrThreshold={params.cnrThreshold}
-              onSelectBiasV={handleSelectBiasV}
-              height={250}
-              title={`Core I_defect(V) vs. Local Terrace I_bg(V) · ${activeDefect.label} (${output.currentUnit})`}
-              yAxisLabel={`Current (${output.currentUnit})`}
-            />
-          </div>
+          <SpectraChart
+            defects={[activeDefect]}
+            activeDefectId={activeDefect.id}
+            quantity="raw_pair"
+            activeBiasV={activeFrame.biasV}
+            cnrThreshold={params.cnrThreshold}
+            onSelectBiasV={handleSelectBiasV}
+            height={250}
+            title={`Core I_defect(V) vs. Local Terrace I_bg(V) · ${activeDefect.label}`}
+            yAxisLabel={`Current (${output.currentUnit})`}
+            figureLabel="Figure 2."
+            caption={`Raw core current averaged inside r₁ = ${params.r1CoreNm.toFixed(1)} nm compared directly against the surrounding MoS₂ terrace background (r₂–r₃).`}
+          />
 
-          <div className="bg-white border border-slate-200 p-4 lg:col-span-2">
+          <div className="lg:col-span-2 pt-2">
             <SpectraChart
               defects={[activeDefect]}
               activeDefectId={activeDefect.id}
@@ -204,38 +213,45 @@ export function SpectroscopyView({
               title={`Contrast-to-Noise Ratio CNR(V) = |μ_defect − μ_bg| / σ_bg · ${activeDefect.label}`}
               yAxisLabel="CNR"
               showUnreliableShading={false}
+              figureLabel="Figure 3."
+              caption={`Bias-resolved contrast-to-noise ratio for ${activeDefect.label}. The dashed horizontal line marks the active reliability cutoff (CNR = ${params.cnrThreshold.toFixed(1)}).`}
             />
           </div>
         </div>
       )}
 
-      {/* Automated Reliability & Overlap Audit Summary */}
-      <div className="bg-white border border-slate-200">
-        <div className="px-4 py-2.5 border-b border-slate-200">
-          <h2 className="text-xs font-semibold text-slate-800">
-            Automated Reliability & Overlap Audit (CNR Threshold = {params.cnrThreshold.toFixed(1)})
+      {/* Automated Reliability & Overlap Audit Table */}
+      <div>
+        <div className="mb-3">
+          <p className="kicker text-[10.5px]">Table 1</p>
+          <h2 className="font-serif text-xl font-medium text-[#1A1A1A] mt-0.5">
+            Automated Reliability &amp; Overlap Audit (CNR ≥ {params.cnrThreshold.toFixed(1)})
           </h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="booktabs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                <th className="py-2 px-3">Defect</th>
-                <th className="py-2 px-3">Reliable Biases</th>
-                <th className="py-2 px-3">Flagged Unreliable / Indistinguishable Bias Intervals</th>
-                <th className="py-2 px-3">Annulus Overlap Status</th>
+              <tr>
+                <th>Defect</th>
+                <th className="num">Reliable Biases</th>
+                <th>Flagged Unreliable Bias Intervals</th>
+                <th>Annulus Overlap Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {output.defects.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-50">
-                  <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                <tr key={d.id}>
+                  <td className="font-mono font-medium text-[#1A1A1A] whitespace-nowrap">
+                    <span
+                      className="w-2 h-2 inline-block mr-2 align-middle"
+                      style={{ backgroundColor: d.color }}
+                    />
                     {d.label} ({d.masterXNm.toFixed(1)}, {d.masterYNm.toFixed(1)} nm)
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                    {d.reliableCount} / {output.biasCount} ({Math.round((d.reliableCount / output.biasCount) * 100)}%)
+                  <td className="num whitespace-nowrap">
+                    {d.reliableCount}/{output.biasCount} ({Math.round((d.reliableCount / output.biasCount) * 100)}%)
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums text-amber-800">
+                  <td className="font-mono tabular-nums text-[#8A510B]">
                     {d.unreliableRanges.length === 0
                       ? 'None (all voltages reliable)'
                       : d.unreliableRanges
@@ -245,13 +261,13 @@ export function SpectroscopyView({
                           )
                           .join(' · ')}
                   </td>
-                  <td className="py-2.5 px-3 whitespace-nowrap">
+                  <td className="whitespace-nowrap">
                     {d.overlappingNeighborIds.length > 0 ? (
-                      <span className="text-amber-700 font-medium">
-                        ▲ Excluded {d.overlappingNeighborIds.join(', ')} from annulus
+                      <span className="text-[#B4690E] font-medium">
+                        Excluded {d.overlappingNeighborIds.join(', ')} from annulus
                       </span>
                     ) : (
-                      <span className="text-emerald-700">● Clean local annulus</span>
+                      <span className="text-[#0F766E]">Clean local annulus</span>
                     )}
                   </td>
                 </tr>

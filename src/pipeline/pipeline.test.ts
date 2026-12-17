@@ -2,16 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clusterSpectralEntities,
+  computeMasterMaps,
   computeSavGolDerivative,
   destripeHorizontal,
   detectDefectsDoG,
+  detectInGapPeaks,
   extractAnnulusIVAndCNR,
   invertHotColormap,
   parseScanFilename,
   phaseCrossCorrelation2D,
   runCompletePipeline,
 } from './dsp';
-import { DEFAULT_PIPELINE_PARAMS, type AlignedBiasFrame, type BiasPairInput } from './types';
+import {
+  DEFAULT_PIPELINE_PARAMS,
+  type AlignedBiasFrame,
+  type BiasPairInput,
+  type SpectrumPoint,
+} from './types';
 
 function makeGaussianImage(
   size: number,
@@ -384,4 +391,105 @@ test('runCompletePipeline tracks Dataset 4 (10 nm) reverse sweep (-2V -> +2V) wi
     0
   );
   assert.ok(maxDriftNm >= 1.8, `Expected large cumulative drift recovery >= 1.8 nm, got ${maxDriftNm}`);
+});
+
+test('destripeHorizontal preserves out-of-[0,1] physical range when clampUnit is false', () => {
+  const size = 32;
+  const img = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const streak = y % 2 === 0 ? 0.5 : -0.5;
+    for (let x = 0; x < size; x++) {
+      const bump = Math.hypot(x - 16, y - 16) < 4 ? 1.8 : 0;
+      img[y * size + x] = -4.0 + streak + bump;
+    }
+  }
+  const leveled = destripeHorizontal(img, size, false, false);
+  assert.ok(leveled[2 * size + 2] < -2.0, `negative nm baseline preserved, got ${leveled[2 * size + 2]}`);
+  assert.ok(Math.abs(leveled[2 * size + 2] - leveled[3 * size + 2]) < 1e-3, 'row streak removed');
+  assert.ok(leveled[16 * size + 16] - leveled[2 * size + 2] > 1.5, 'bump height preserved');
+
+  const leveledBroad = destripeHorizontal(img, size, true, false);
+  assert.ok(leveledBroad[2 * size + 2] < -2.0, 'broad-feature mode preserves negative nm baseline');
+  assert.ok(leveledBroad[16 * size + 16] - leveledBroad[2 * size + 2] > 1.5, 'broad-feature bump preserved');
+});
+
+test('detectInGapPeaks adapts threshold to unit (nA vs norm) and noise floor', () => {
+  const makePt = (biasV: number, dIdV: number): SpectrumPoint => ({
+    biasV,
+    iDefect: 0,
+    iBg: 0,
+    sigmaBg: 0.05,
+    iDiff: 0.1,
+    cnr: 3.0,
+    reliable: true,
+    iDiffSmooth: 0.1,
+    dIdV,
+    normConductance: 0,
+  });
+  const mildSpectrum = [
+    makePt(-0.6, 0.05),
+    makePt(-0.4, 0.28),
+    makePt(-0.2, 0.05),
+  ];
+  assert.equal(detectInGapPeaks(mildSpectrum, 'norm').length, 1);
+  assert.equal(detectInGapPeaks(mildSpectrum, 'nA').length, 0);
+
+  const noisyNaSpectrum = [
+    makePt(-1.0, 1.0),
+    makePt(-0.8, 1.0),
+    makePt(-0.6, 1.0),
+    makePt(-0.4, 1.3),
+    makePt(-0.2, 1.0),
+    makePt(0.0, 1.0),
+    makePt(0.2, 1.0),
+  ];
+  assert.equal(detectInGapPeaks(noisyNaSpectrum, 'nA').length, 0);
+});
+
+test('computeMasterMaps masks shifted-out border strips using exact fovNm shifts', () => {
+  const size = 32;
+  const fovNm = 32; // 1 nm/px
+  const makeFrame = (biasV: number, cumDxNm: number, val: number): AlignedBiasFrame => {
+    const aligned = new Float32Array(size * size).fill(0.5);
+    // Inject non-constant noise in the shifted-out right strip (x >= 26)
+    for (let y = 0; y < size; y++) {
+      for (let x = 26; x < size; x++) {
+        aligned[y * size + x] = val + (x - 26) * 0.02;
+      }
+      // Also a real varying Gaussian defect inside the valid overlap at (12, 16)
+      for (let x = 0; x < 24; x++) {
+        const g = Math.exp(-((x - 12) ** 2 + (y - 16) ** 2) / (2 * 2.5 * 2.5));
+        aligned[y * size + x] += (val - 0.5) * g;
+      }
+    }
+    return {
+      biasV,
+      size,
+      raw1: aligned,
+      raw2: aligned,
+      aligned,
+      drift: {
+        biasV,
+        intraDxNm: 0,
+        intraDyNm: 0,
+        intraPeakQuality: 1,
+        repeatNoiseStd: 0,
+        cumDxNm,
+        cumDyNm: 0,
+        interConfidence: 1,
+        interpolated: false,
+        registrationSource: 'current',
+      },
+    };
+  };
+  // cumDxNm = +6 nm -> shiftX = -6 px -> valid x is [0, 25]
+  const frames = [
+    makeFrame(-1.0, 6, 0.2),
+    makeFrame(-0.5, 6, 0.8),
+    makeFrame(0.0, 6, 0.2),
+    makeFrame(0.5, 6, 0.8),
+  ];
+  const maps = computeMasterMaps(frames, fovNm);
+  assert.equal(maps.std[16 * size + 30], 0, 'shifted-out border pixel should be masked to 0');
+  assert.ok(maps.std[16 * size + 12] > 0.5, 'valid interior varying pixel should remain prominent');
 });

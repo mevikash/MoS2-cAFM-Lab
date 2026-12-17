@@ -16,6 +16,8 @@ interface SpectraChartProps {
   yAxisLabel: string;
   showUnreliableShading?: boolean;
   showInGapPeaks?: boolean;
+  figureLabel?: string;
+  caption?: string;
 }
 
 export function SpectraChart({
@@ -31,13 +33,15 @@ export function SpectraChart({
   yAxisLabel,
   showUnreliableShading = true,
   showInGapPeaks = false,
+  figureLabel,
+  caption,
 }: SpectraChartProps) {
   const [hoverBiasV, setHoverBiasV] = useState<number | null>(null);
 
   const width = viewWidth;
   const padL = 52;
-  const padR = 16;
-  const padT = 16;
+  const padR = quantity === 'raw_pair' ? 58 : 34;
+  const padT = 18;
   const padB = 34;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
@@ -47,7 +51,7 @@ export function SpectraChart({
     [defects, activeDefectId]
   );
 
-  // Sort voltage points ascending (-2.0 V -> +2.0 V) for standard physics spectroscopy display
+  // Sort voltage points ascending (-2.0 V -> +2.0 V)
   const sortedSeries = useMemo(() => {
     return defects.map((d) => ({
       defect: d,
@@ -100,7 +104,9 @@ export function SpectraChart({
   const xScale = (v: number) => padL + ((v - minV) / (maxV - minV || 1)) * plotW;
   const yScale = (y: number) => padT + plotH - ((y - minY) / (maxY - minY || 1)) * plotH;
 
-  const xTicks = [-2.0, -1.5, -1.0, -0.5, 0, 0.5, 1.0, 1.5, 2.0];
+  const xTicks = [-2.0, -1.5, -1.0, -0.5, 0, 0.5, 1.0, 1.5, 2.0].filter(
+    (t) => t >= minV - 1e-3 && t <= maxV + 1e-3
+  );
   const yTicks = useMemo(() => {
     const count = 4;
     const arr: number[] = [];
@@ -119,7 +125,6 @@ export function SpectraChart({
       return;
     }
     const rawV = minV + ((relX - padL) / plotW) * (maxV - minV);
-    // Snap to closest discrete bias voltage
     let closest = primaryDefect.spectrum[0].biasV;
     let bestD = Infinity;
     for (const pt of primaryDefect.spectrum) {
@@ -152,23 +157,23 @@ export function SpectraChart({
   };
 
   return (
-    <div className="flex flex-col">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5">
-        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+    <figure className="flex flex-col m-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h3 className="text-[13px] font-medium text-[#1A1A1A]">{title}</h3>
         {inspectPoint && primaryDefect && (
-          <div className="text-xs font-mono tabular-nums text-slate-600 flex items-center gap-2">
+          <div className="text-[11px] font-mono tabular-nums text-[#525252] flex items-center gap-2">
             <span>V = {inspectPoint.biasV >= 0 ? '+' : ''}{inspectPoint.biasV.toFixed(2)} V</span>
-            <span aria-hidden="true">·</span>
-            <span>
+            <span aria-hidden="true" className="text-[#C9C6BE]">·</span>
+            <span className="text-[#1A1A1A]">
               {quantity === 'idiff' && `I_diff ${inspectPoint.iDiff.toFixed(3)}`}
               {quantity === 'raw_pair' && `I_def ${inspectPoint.iDefect.toFixed(3)} / I_bg ${inspectPoint.iBg.toFixed(3)}`}
               {quantity === 'cnr' && `CNR ${inspectPoint.cnr.toFixed(2)}`}
               {quantity === 'didv' && `dI/dV ${inspectPoint.dIdV.toFixed(3)}`}
               {quantity === 'norm_conductance' && `(dI/dV)/(I/V) ${inspectPoint.normConductance.toFixed(3)}`}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className={inspectPoint.reliable ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-              {inspectPoint.reliable ? '● Reliable' : '▲ Low CNR'}
+            <span aria-hidden="true" className="text-[#C9C6BE]">·</span>
+            <span className={inspectPoint.reliable ? 'text-[#0F766E] font-medium' : 'text-[#B4690E] font-medium'}>
+              {inspectPoint.reliable ? 'Reliable' : 'Low CNR'}
             </span>
           </div>
         )}
@@ -176,14 +181,14 @@ export function SpectraChart({
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto bg-white border border-slate-200 select-none cursor-crosshair"
+        className="w-full h-auto bg-transparent select-none cursor-crosshair overflow-visible"
         onMouseMove={handleSvgMouseMove}
         onMouseLeave={() => setHoverBiasV(null)}
         onClick={handleSvgClick}
         role="img"
         aria-label={title}
       >
-        {/* Shaded unreliable (low-CNR) bias intervals for primary defect */}
+        {/* Shaded unreliable (low-CNR) bias intervals — soft warm ochre */}
         {showUnreliableShading &&
           primaryDefect &&
           primaryDefect.unreliableRanges.map((r, idx) => {
@@ -196,13 +201,13 @@ export function SpectraChart({
                 y={padT}
                 width={Math.max(2, x2 - x1)}
                 height={plotH}
-                fill="#fef3c7"
-                opacity={0.65}
+                fill="#F6EBD8"
+                opacity={0.78}
               />
             );
           })}
 
-        {/* Horizontal gridlines & Y ticks */}
+        {/* Muted horizontal gridlines & Y ticks */}
         {yTicks.map((yt, idx) => {
           const y = yScale(yt);
           return (
@@ -212,16 +217,24 @@ export function SpectraChart({
                 y1={y}
                 x2={width - padR}
                 y2={y}
-                stroke="#e2e8f0"
-                strokeWidth={1}
+                stroke="#E5E5E5"
+                strokeWidth={0.75}
+              />
+              <line
+                x1={padL - 3}
+                y1={y}
+                x2={padL}
+                y2={y}
+                stroke="#525252"
+                strokeWidth={0.75}
               />
               <text
                 x={padL - 7}
-                y={y + 3.5}
+                y={y + 3}
                 textAnchor="end"
-                fontSize="10"
+                fontSize="9.5"
                 fontFamily="IBM Plex Mono, monospace"
-                fill="#64748b"
+                fill="#525252"
               >
                 {yt.toFixed(2)}
               </text>
@@ -236,9 +249,9 @@ export function SpectraChart({
             y1={yScale(0)}
             x2={width - padR}
             y2={yScale(0)}
-            stroke="#94a3b8"
-            strokeWidth={1}
-            strokeDasharray="3 3"
+            stroke="#9E9B93"
+            strokeWidth={0.75}
+            strokeDasharray="2 2.5"
           />
         )}
 
@@ -248,9 +261,27 @@ export function SpectraChart({
           y1={padT}
           x2={xScale(0)}
           y2={padT + plotH}
-          stroke="#cbd5e1"
-          strokeWidth={1}
+          stroke="#D4D0C8"
+          strokeWidth={0.75}
           strokeDasharray="2 3"
+        />
+
+        {/* Open Tufte axes: left and bottom hairlines only */}
+        <line
+          x1={padL}
+          y1={padT}
+          x2={padL}
+          y2={padT + plotH}
+          stroke="#1A1A1A"
+          strokeWidth={0.9}
+        />
+        <line
+          x1={padL}
+          y1={padT + plotH}
+          x2={width - padR}
+          y2={padT + plotH}
+          stroke="#1A1A1A"
+          strokeWidth={0.9}
         />
 
         {/* CNR threshold line */}
@@ -261,17 +292,17 @@ export function SpectraChart({
               y1={yScale(cnrThreshold)}
               x2={width - padR}
               y2={yScale(cnrThreshold)}
-              stroke="#d97706"
-              strokeWidth={1.4}
-              strokeDasharray="5 4"
+              stroke="#B4690E"
+              strokeWidth={1.15}
+              strokeDasharray="4 3"
             />
             <text
               x={width - padR - 4}
               y={yScale(cnrThreshold) - 4}
               textAnchor="end"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
-              fill="#b45309"
+              fill="#B4690E"
               fontWeight="600"
             >
               CNR = {cnrThreshold.toFixed(1)}
@@ -289,17 +320,45 @@ export function SpectraChart({
             const pathBg = pts
               .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xScale(p.biasV)} ${yScale(p.iBg)}`)
               .join(' ');
+            const last = pts[pts.length - 1];
+            const defY = last ? yScale(last.iDefect) : padT;
+            const bgY = last ? yScale(last.iBg) : padT + 14;
+            const sep = Math.abs(defY - bgY) < 11;
+            const defColor = primaryDefect.color;
             return (
               <g>
-                <path d={pathBg} fill="none" stroke="#64748b" strokeWidth={1.6} strokeDasharray="4 3" />
-                <path d={pathDef} fill="none" stroke={primaryDefect.color} strokeWidth={2.1} />
+                <path d={pathBg} fill="none" stroke="#525252" strokeWidth={1.2} strokeDasharray="3.5 2.5" />
+                <path d={pathDef} fill="none" stroke={defColor} strokeWidth={1.85} />
+                {last && (
+                  <>
+                    <text
+                      x={xScale(last.biasV) + 5}
+                      y={(sep && defY <= bgY ? defY - 3 : defY) + 3}
+                      fontSize="9.5"
+                      fontFamily="IBM Plex Mono, monospace"
+                      fill={defColor}
+                      fontWeight="600"
+                    >
+                      I_defect
+                    </text>
+                    <text
+                      x={xScale(last.biasV) + 5}
+                      y={(sep && defY <= bgY ? bgY + 6 : bgY) + 3}
+                      fontSize="9.5"
+                      fontFamily="IBM Plex Mono, monospace"
+                      fill="#525252"
+                    >
+                      I_bg
+                    </text>
+                  </>
+                )}
               </g>
             );
           })()
         ) : quantity === 'cnr' && primaryDefect ? (
           (() => {
             const pts = [...primaryDefect.spectrum].sort((a, b) => a.biasV - b.biasV);
-            const barW = Math.max(4, (plotW / Math.max(1, pts.length)) * 0.68);
+            const barW = Math.max(3, (plotW / Math.max(1, pts.length)) * 0.62);
             return (
               <g>
                 {pts.map((p) => {
@@ -313,8 +372,8 @@ export function SpectraChart({
                       y={y}
                       width={barW}
                       height={h}
-                      fill={p.reliable ? '#2563eb' : '#f59e0b'}
-                      opacity={p.reliable ? 0.85 : 0.65}
+                      fill={p.reliable ? '#1D4E89' : '#D99B43'}
+                      opacity={p.reliable ? 0.92 : 0.78}
                     />
                   );
                 })}
@@ -327,13 +386,15 @@ export function SpectraChart({
             const dPath = pts
               .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xScale(p.biasV)} ${yScale(getVal(p))}`)
               .join(' ');
+            const strokeCol = defect.color;
+            const last = pts[pts.length - 1];
             return (
-              <g key={defect.id} opacity={isPrimary ? 1 : 0.35}>
+              <g key={defect.id} opacity={isPrimary ? 1 : 0.58}>
                 <path
                   d={dPath}
                   fill="none"
-                  stroke={defect.color}
-                  strokeWidth={isPrimary ? 2.1 : 1.4}
+                  stroke={strokeCol}
+                  strokeWidth={isPrimary ? 1.85 : 1.2}
                 />
                 {quantity === 'idiff' &&
                   isPrimary &&
@@ -342,12 +403,24 @@ export function SpectraChart({
                       key={p.biasV}
                       cx={xScale(p.biasV)}
                       cy={yScale(p.iDiff)}
-                      r={p.reliable ? 2.5 : 1.8}
-                      fill={p.reliable ? defect.color : '#ffffff'}
-                      stroke={p.reliable ? defect.color : '#d97706'}
-                      strokeWidth={1.1}
+                      r={p.reliable ? 2.3 : 1.9}
+                      fill={p.reliable ? strokeCol : '#FAF9F6'}
+                      stroke={p.reliable ? strokeCol : '#B4690E'}
+                      strokeWidth={1.05}
                     />
                   ))}
+                {last && (isPrimary || sortedSeries.length <= 5) && (
+                  <text
+                    x={xScale(last.biasV) + 5}
+                    y={yScale(getVal(last)) + 3}
+                    fontSize="9.5"
+                    fontFamily="IBM Plex Mono, monospace"
+                    fontWeight={isPrimary ? '600' : '500'}
+                    fill={strokeCol}
+                  >
+                    {defect.id}
+                  </text>
+                )}
               </g>
             );
           })
@@ -363,17 +436,17 @@ export function SpectraChart({
             const py = yScale(quantity === 'didv' ? pt.dIdV : pt.normConductance);
             return (
               <g key={idx}>
-                <circle cx={px} cy={py} r={4.5} fill="none" stroke="#dc2626" strokeWidth={1.6} />
+                <circle cx={px} cy={py} r={3.8} fill="#FAF9F6" stroke="#C4452B" strokeWidth={1.45} />
                 <text
                   x={px}
-                  y={py - 8}
+                  y={py - 7.5}
                   textAnchor="middle"
-                  fontSize="9.5"
+                  fontSize="9"
                   fontFamily="IBM Plex Mono, monospace"
-                  fill="#b91c1c"
+                  fill="#C4452B"
                   fontWeight="600"
                 >
-                  {pk.biasV >= 0 ? '+' : ''}{pk.biasV.toFixed(1)}V
+                  {pk.biasV >= 0 ? '+' : ''}{pk.biasV.toFixed(1)} V
                 </text>
               </g>
             );
@@ -385,8 +458,8 @@ export function SpectraChart({
           y1={padT}
           x2={xScale(activeBiasV)}
           y2={padT + plotH}
-          stroke="#0f172a"
-          strokeWidth={1.2}
+          stroke="#1A1A1A"
+          strokeWidth={0.9}
         />
 
         {/* Hover preview hairline */}
@@ -396,8 +469,8 @@ export function SpectraChart({
             y1={padT}
             x2={xScale(hoverBiasV)}
             y2={padT + plotH}
-            stroke="#2563eb"
-            strokeWidth={1}
+            stroke="#1E3A5F"
+            strokeWidth={0.75}
             strokeDasharray="2 2"
           />
         )}
@@ -409,17 +482,17 @@ export function SpectraChart({
               x1={xScale(xt)}
               y1={padT + plotH}
               x2={xScale(xt)}
-              y2={padT + plotH + 4}
-              stroke="#94a3b8"
-              strokeWidth={1}
+              y2={padT + plotH + 3.5}
+              stroke="#525252"
+              strokeWidth={0.75}
             />
             <text
               x={xScale(xt)}
-              y={padT + plotH + 16}
+              y={padT + plotH + 14}
               textAnchor="middle"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
-              fill="#64748b"
+              fill="#525252"
             >
               {xt > 0 ? `+${xt.toFixed(1)}` : xt.toFixed(1)}
             </text>
@@ -428,11 +501,11 @@ export function SpectraChart({
 
         <text
           x={padL + plotW / 2}
-          y={height - 4}
+          y={height - 3}
           textAnchor="middle"
-          fontSize="10.5"
-          fontFamily="DM Sans, sans-serif"
-          fill="#475569"
+          fontSize="10"
+          fontFamily="IBM Plex Sans, sans-serif"
+          fill="#525252"
         >
           Sample Bias V (V)
         </text>
@@ -440,47 +513,62 @@ export function SpectraChart({
           x={13}
           y={padT + plotH / 2}
           textAnchor="middle"
-          fontSize="10.5"
-          fontFamily="DM Sans, sans-serif"
-          fill="#475569"
+          fontSize="10"
+          fontFamily="IBM Plex Sans, sans-serif"
+          fill="#525252"
           transform={`rotate(-90 13 ${padT + plotH / 2})`}
         >
           {yAxisLabel}
         </text>
       </svg>
 
-      {/* Quiet inline legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[11px] text-slate-500">
-        <div className="flex flex-wrap items-center gap-3">
-          {quantity === 'raw_pair' && primaryDefect ? (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-0.5 inline-block" style={{ backgroundColor: primaryDefect.color }} />
-                Core I_defect ({primaryDefect.id})
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-0.5 inline-block border-t border-dashed border-slate-500" />
-                Local Annulus I_bg
-              </span>
-            </>
-          ) : (
-            defects.map((d) => (
-              <span key={d.id} className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 inline-block rounded-xs" style={{ backgroundColor: d.color }} />
-                <span className={d.id === activeDefectId ? 'font-semibold text-slate-800' : ''}>
-                  {d.id}
+      {/* Quiet minimal inline key (only shading/marker note; curves are directly labeled) */}
+      {(showUnreliableShading || quantity === 'idiff' || quantity === 'cnr') && (
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-1.5 text-[11px] text-[#525252] font-sans">
+          <div className="flex flex-wrap items-center gap-4">
+            {quantity === 'idiff' && (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-full inline-block"
+                    style={{ backgroundColor: primaryDefect?.color ?? '#1D4E89' }}
+                  />
+                  Reliable (CNR ≥ <span className="font-mono">{cnrThreshold.toFixed(1)}</span>)
                 </span>
-              </span>
-            ))
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full border border-[#B4690E] bg-[#FAF9F6] inline-block" />
+                  Low confidence
+                </span>
+              </>
+            )}
+            {quantity === 'cnr' && (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2 bg-[#1D4E89] inline-block" />
+                  Reliable bias
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2 bg-[#D99B43] inline-block" />
+                  Below threshold
+                </span>
+              </>
+            )}
+          </div>
+          {showUnreliableShading && (
+            <span className="inline-flex items-center gap-1.5 text-[#8A510B]">
+              <span className="w-3 h-2 inline-block bg-[#F6EBD8] border border-[#E2C99E]" />
+              Shaded: CNR &lt; <span className="font-mono">{cnrThreshold.toFixed(1)}</span>
+            </span>
           )}
         </div>
-        {showUnreliableShading && (
-          <span className="inline-flex items-center gap-1.5 text-amber-800">
-            <span className="w-2.5 h-2.5 inline-block bg-amber-200 border border-amber-300" />
-            Shaded: Low CNR (&lt; {cnrThreshold.toFixed(1)})
-          </span>
-        )}
-      </div>
-    </div>
+      )}
+
+      {(figureLabel || caption) && (
+        <figcaption className="fig-caption">
+          {figureLabel && <strong>{figureLabel}</strong>}
+          {caption}
+        </figcaption>
+      )}
+    </figure>
   );
 }
