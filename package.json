@@ -1,5 +1,5 @@
 {
-  "name": "mos2-cafm-experimental",
+  "name": "mos2-cafm-lab",
   "private": true,
   "version": "0.0.0",
   "description": "Client-side cAFM defect tracking, drift registration, and local I-V / dI/dV spectroscopy workbench for MoS2 (UC Merced ML-SPM Hackathon 3, Challenge 1.24).",

@@ -1,6 +1,6 @@
 # MoS₂ c-AFM Defect Tracker
 
-**Live Demo:** https://mountai-mountai.github.io/MoS2-cAFM-Experimental/
+**Live Demo:** https://mevikash.github.io/MoS2-cAFM-Lab/
 
 A 100% client-side Vite + React + TypeScript workbench for tracking and spectroscopically analyzing bias-dependent defect states in monolayer/few-layer MoS₂ from conductive atomic force microscopy (c-AFM) stacks. Built for **UC Merced ML-SPM Hackathon 3 — Challenge 1.24: Defect-Induced Electronic States in MoS₂ Using Conductive Atomic Force Microscopy**.
 
@@ -62,4 +62,4 @@ python run_pipeline.py --data_dir "./ML-SPM Hackathon 3 Sets/Dataset 1/Images" -
 ## Dataset & Challenge Credits
 
 - **Challenge & Experimental Datasets:** UC Merced ML-SPM Hackathon 3 — Challenge 1.24 (*Defect-Induced Electronic States in MoS₂ Using Conductive Atomic Force Microscopy*), contributed by **Kevin Sutherland** and **Joshua R. Evans** (UC Merced).
-- **Repository:** [mountai-mountai/MoS2-cAFM-Experimental](https://github.com/mountai-mountai/MoS2-cAFM-Experimental)
+- **Repository:** [mevikash/MoS2-cAFM-Lab](https://github.com/mevikash/MoS2-cAFM-Lab)

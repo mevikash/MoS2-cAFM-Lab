@@ -8,7 +8,7 @@ import { defineConfig } from 'vite';
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'MoS2-cAFM-Experimental';
+  const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'MoS2-cAFM-Lab';
   return {
     base: process.env.GITHUB_ACTIONS ? `/${repoName}/` : '/',
     plugins: [
