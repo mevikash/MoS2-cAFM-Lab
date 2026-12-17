@@ -30,6 +30,7 @@ interface IbwStudioViewProps {
   ibwConfig: IbwIngestConfig;
   onUpdateIbwConfig: (patch: Partial<IbwIngestConfig>) => void;
   onUploadIbwFiles: (files: FileList | File[]) => void;
+  onLoadDemoIbw: (preset: 'dataset1' | 'dataset3') => void;
   onResetWorkspace: () => void;
   isLoadingIbw: boolean;
   ibwProgress: { loaded: number; total: number };
@@ -68,6 +69,7 @@ export function IbwStudioView({
   ibwConfig,
   onUpdateIbwConfig,
   onUploadIbwFiles,
+  onLoadDemoIbw,
   onResetWorkspace,
   isLoadingIbw,
   ibwProgress,
@@ -327,6 +329,26 @@ export function IbwStudioView({
                   Clear loaded stack
                 </button>
               )}
+            </div>
+
+            <div className="pt-3 mt-2 border-t border-[#E5E5E5] flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="text-[#525252]">No .ibw files handy?</span>
+              <button
+                type="button"
+                disabled={isLoadingIbw}
+                onClick={() => onLoadDemoIbw('dataset1')}
+                className="px-2.5 py-1 font-mono text-[#1E3A5F] border border-[#C9C6BE] hover:border-[#1E3A5F] bg-[#FAF9F6] disabled:opacity-40 transition-colors whitespace-nowrap"
+              >
+                Load Synthetic .ibw Demo (85 nm)
+              </button>
+              <button
+                type="button"
+                disabled={isLoadingIbw}
+                onClick={() => onLoadDemoIbw('dataset3')}
+                className="px-2.5 py-1 font-mono text-[#1E3A5F] border border-[#C9C6BE] hover:border-[#1E3A5F] bg-[#FAF9F6] disabled:opacity-40 transition-colors whitespace-nowrap"
+              >
+                10 nm Demo
+              </button>
             </div>
 
             {ibwError && (
@@ -600,6 +622,25 @@ export function IbwStudioView({
                           <option value="current_trace">Current (Trace) · Layer 6</option>
                           <option value="current_retrace">Current (Retrace) · Layer 7</option>
                           <option value="current_avg">Trace + Retrace Average</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <label htmlFor="ibw-grid-size" className="text-xs text-[#1A1A1A]">
+                          Analysis grid
+                        </label>
+                        <select
+                          id="ibw-grid-size"
+                          value={ibwConfig.targetGridSize ?? 128}
+                          onChange={(e) =>
+                            onUpdateIbwConfig({
+                              targetGridSize: Number(e.target.value),
+                            })
+                          }
+                          className="text-xs font-mono bg-[#FFFFFF] border border-[#C9C6BE] px-2.5 py-1.5 text-[#1A1A1A]"
+                        >
+                          <option value={128}>128 × 128 px (fast)</option>
+                          <option value={256}>256 × 256 px (native .ibw)</option>
                         </select>
                       </div>
 

@@ -113,12 +113,63 @@ export function PhysicsView({
             <select
               id="kmeans-select"
               value={params.clusterK}
-              onChange={(e) => onUpdateParams({ clusterK: Number(e.target.value) as 2 | 3 })}
+              onChange={(e) => onUpdateParams({ clusterK: Number(e.target.value) as 2 | 3 | 4 | 5 })}
               className="text-xs font-mono bg-[#FFFFFF] border border-[#C9C6BE] px-2 py-1 text-[#1A1A1A]"
             >
-              <option value={2}>k = 2</option>
-              <option value={3}>k = 3</option>
+              {([2, 3, 4, 5] as const).map((kVal) => {
+                const maxAllowed = Math.max(2, output.defects.length + 1);
+                return (
+                  <option key={kVal} value={kVal} disabled={kVal > maxAllowed}>
+                    k = {kVal}
+                  </option>
+                );
+              })}
             </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[#525252] whitespace-nowrap">Sub-gap (V)</span>
+            <input
+              type="number"
+              aria-label="Sub-gap lower bound in volts"
+              step={0.1}
+              min={-5}
+              max={5}
+              disabled={params.autoSubGapWindow && output.currentUnit === 'nA'}
+              value={params.autoSubGapWindow && output.currentUnit === 'nA' ? output.activeSubGapWindow[0] : params.subGapMinV}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v)) onUpdateParams({ subGapMinV: v });
+              }}
+              className="w-16 text-xs font-mono tabular-nums bg-[#FFFFFF] border border-[#C9C6BE] px-1.5 py-1 text-[#1A1A1A] disabled:opacity-55"
+            />
+            <span className="text-[#6E6E6E]">to</span>
+            <input
+              type="number"
+              aria-label="Sub-gap upper bound in volts"
+              step={0.1}
+              min={-5}
+              max={5}
+              disabled={params.autoSubGapWindow && output.currentUnit === 'nA'}
+              value={params.autoSubGapWindow && output.currentUnit === 'nA' ? output.activeSubGapWindow[1] : params.subGapMaxV}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v)) onUpdateParams({ subGapMaxV: v });
+              }}
+              className="w-16 text-xs font-mono tabular-nums bg-[#FFFFFF] border border-[#C9C6BE] px-1.5 py-1 text-[#1A1A1A] disabled:opacity-55"
+            />
+            <label
+              className="inline-flex items-center gap-1 text-[11px] font-mono text-[#525252] cursor-pointer whitespace-nowrap"
+              title="Auto-estimate band-edge onsets from pristine terrace I_bg(V) (requires raw .ibw nA)"
+            >
+              <input
+                type="checkbox"
+                checked={params.autoSubGapWindow}
+                disabled={output.currentUnit !== 'nA'}
+                onChange={(e) => onUpdateParams({ autoSubGapWindow: e.target.checked })}
+              />
+              Auto
+            </label>
           </div>
         </div>
       </div>
@@ -198,12 +249,13 @@ export function PhysicsView({
       {/* Unsupervised Defect Taxonomy: 2D PCA Embedding + Cluster Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-[480px_1fr] gap-12 items-start">
         <figure className="m-0">
-          <div className="flex items-baseline justify-between mb-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
             <h3 className="text-[13px] font-medium text-[#1A1A1A]">
-              2D PCA Spectral Embedding (K-Means, k = {params.clusterK})
+              2D PCA Joint Embedding (K-Means, k = {output.clusters.length})
             </h3>
             <span className="text-[11px] font-mono tabular-nums text-[#525252]">
               PC1 {(output.pcaVarianceExplained[0] * 100).toFixed(1)}% · PC2 {(output.pcaVarianceExplained[1] * 100).toFixed(1)}%
+              {output.clusterSilhouette !== null && ` · s = ${output.clusterSilhouette.toFixed(2)}`}
             </span>
           </div>
 

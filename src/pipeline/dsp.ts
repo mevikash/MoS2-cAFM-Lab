@@ -602,7 +602,11 @@ export function registerVoltageStack(
     scanIndex: number;
     raw1: Float32Array;
     raw2: Float32Array;
+    hasRepeat: boolean;
+    intraAligned2?: Float32Array;
     averaged: Float32Array;
+    phys1?: Float32Array;
+    physIntraAligned2?: Float32Array;
     physAveraged?: Float32Array;
     topoAveraged?: Float32Array;
     topoEnvelope?: Float32Array;
@@ -633,7 +637,9 @@ export function registerVoltageStack(
     const topo2 = pair.scan2?.topoDataNm;
 
     let averaged: Float32Array;
+    let intraAligned2: Float32Array | undefined;
     let physAveraged: Float32Array | undefined;
+    let physIntraAligned2: Float32Array | undefined;
     let topoAveraged: Float32Array | undefined;
     let intraDxNm = 0;
     let intraDyNm = 0;
@@ -652,6 +658,7 @@ export function registerVoltageStack(
       intraDxNm = sx * nmPerPx;
       intraDyNm = sy * nmPerPx;
       const aligned2 = useShift ? shiftImageBilinear(raw2, size, -sx, -sy) : raw2;
+      intraAligned2 = aligned2;
       averaged = new Float32Array(raw1.length);
       for (let i = 0; i < raw1.length; i++) {
         averaged[i] = 0.5 * (raw1[i] + aligned2[i]);
@@ -659,6 +666,7 @@ export function registerVoltageStack(
 
       if (phys1 && phys2) {
         const physAligned2 = useShift ? shiftImageBilinear(phys2, size, -sx, -sy) : phys2;
+        physIntraAligned2 = physAligned2;
         physAveraged = new Float32Array(phys1.length);
         let diffSq = 0;
         for (let i = 0; i < phys1.length; i++) {
@@ -712,7 +720,11 @@ export function registerVoltageStack(
       scanIndex: pair.scan1.meta.scanIndex,
       raw1,
       raw2,
+      hasRepeat: Boolean(pair.scan2),
+      intraAligned2,
       averaged,
+      phys1,
+      physIntraAligned2,
       physAveraged,
       topoAveraged,
       topoEnvelope,
@@ -930,11 +942,36 @@ export function registerVoltageStack(
       ? shiftImageBilinear(f.averaged, size, -dxPx, -dyPx)
       : new Float32Array(f.averaged);
 
+    const alignedScan1 = f.hasRepeat
+      ? needsShift
+        ? shiftImageBilinear(f.raw1, size, -dxPx, -dyPx)
+        : new Float32Array(f.raw1)
+      : undefined;
+    const alignedScan2 =
+      f.hasRepeat && f.intraAligned2
+        ? needsShift
+          ? shiftImageBilinear(f.intraAligned2, size, -dxPx, -dyPx)
+          : new Float32Array(f.intraAligned2)
+        : undefined;
+
     const physicalAlignedNa = f.physAveraged
       ? needsShift
         ? shiftImageBilinear(f.physAveraged, size, -dxPx, -dyPx)
         : new Float32Array(f.physAveraged)
       : undefined;
+
+    const physicalAlignedScan1Na =
+      f.hasRepeat && f.phys1
+        ? needsShift
+          ? shiftImageBilinear(f.phys1, size, -dxPx, -dyPx)
+          : new Float32Array(f.phys1)
+        : undefined;
+    const physicalAlignedScan2Na =
+      f.hasRepeat && f.physIntraAligned2
+        ? needsShift
+          ? shiftImageBilinear(f.physIntraAligned2, size, -dxPx, -dyPx)
+          : new Float32Array(f.physIntraAligned2)
+        : undefined;
 
     const topoAlignedNm = f.topoAveraged
       ? needsShift
@@ -961,7 +998,11 @@ export function registerVoltageStack(
       raw1: f.raw1,
       raw2: f.raw2,
       aligned,
+      alignedScan1,
+      alignedScan2,
       physicalAlignedNa,
+      physicalAlignedScan1Na,
+      physicalAlignedScan2Na,
       topoAlignedNm,
       saturatedFraction: f.saturatedFraction,
       isSaturated: f.isSaturated,
@@ -1389,9 +1430,15 @@ export function extractAnnulusIVAndCNR(
     iBg: number;
     sigmaBg: number;
     iDiff: number;
+    iDiffScan1?: number;
+    iDiffScan2?: number;
+    repeatErr?: number;
     cnr: number;
     reliable: boolean;
     isSaturated?: boolean;
+    coreSaturatedFraction?: number;
+    bgSaturatedFraction?: number;
+    localSaturated?: boolean;
   }>;
   overlappingNeighborIds: string[];
 } {
@@ -1422,9 +1469,15 @@ export function extractAnnulusIVAndCNR(
     iBg: number;
     sigmaBg: number;
     iDiff: number;
+    iDiffScan1?: number;
+    iDiffScan2?: number;
+    repeatErr?: number;
     cnr: number;
     reliable: boolean;
     isSaturated?: boolean;
+    coreSaturatedFraction?: number;
+    bgSaturatedFraction?: number;
+    localSaturated?: boolean;
   }> = [];
 
   for (const frame of frames) {
@@ -1497,7 +1550,11 @@ export function extractAnnulusIVAndCNR(
     const samplePlane = (plane: Float32Array, cx: number, cy: number) => {
       let coreSum = 0;
       let coreN = 0;
+      let coreSatN = 0;
       const bgVals: number[] = [];
+      let bgSatN = 0;
+      const SAT_LIMIT_NA = 19.5;
+      const isPhysicalPlane = Boolean(frame.physicalAlignedNa);
 
       const collectAnnulus = (minR: number, maxR: number, strictBounds: boolean) => {
         const iMax = Math.ceil(maxR);
@@ -1517,7 +1574,11 @@ export function extractAnnulusIVAndCNR(
                   break;
                 }
               }
-              if (!insideOther) bgVals.push(plane[py * size + px]);
+              if (!insideOther) {
+                const v = plane[py * size + px];
+                bgVals.push(v);
+                if (isPhysicalPlane && Math.abs(v) >= SAT_LIMIT_NA) bgSatN++;
+              }
             }
           }
         }
@@ -1531,8 +1592,10 @@ export function extractAnnulusIVAndCNR(
           if (px < 0 || px >= size || py < 0 || py >= size) continue;
           if (!isInBounds(px, py)) continue;
           if (Math.hypot(px - cx, py - cy) <= r1Px) {
-            coreSum += plane[py * size + px];
+            const v = plane[py * size + px];
+            coreSum += v;
             coreN++;
+            if (isPhysicalPlane && Math.abs(v) >= SAT_LIMIT_NA) coreSatN++;
           }
         }
       }
@@ -1544,8 +1607,10 @@ export function extractAnnulusIVAndCNR(
             const py = Math.round(cy) + dy;
             if (px < 0 || px >= size || py < 0 || py >= size) continue;
             if (Math.hypot(px - cx, py - cy) <= r1Px) {
-              coreSum += plane[py * size + px];
+              const v = plane[py * size + px];
+              coreSum += v;
               coreN++;
+              if (isPhysicalPlane && Math.abs(v) >= SAT_LIMIT_NA) coreSatN++;
             }
           }
         }
@@ -1571,7 +1636,9 @@ export function extractAnnulusIVAndCNR(
       const sigmaBg = Math.max(Math.sqrt(bgSq / Math.max(1, bgVals.length)), 1e-4);
       const iDiff = iDefect - bgMean;
       const cnr = Math.abs(iDiff) / sigmaBg;
-      return { iDefect, iBg: bgMean, sigmaBg, iDiff, cnr };
+      const coreSatFrac = coreN > 0 ? coreSatN / coreN : 0;
+      const bgSatFrac = bgVals.length > 0 ? bgSatN / bgVals.length : 0;
+      return { iDefect, iBg: bgMean, sigmaBg, iDiff, cnr, coreSatFrac, bgSatFrac };
     };
 
     const evalImg = gaussianBlur2D(img, size, isHighMag ? 1.5 : 1.0);
@@ -1582,6 +1649,31 @@ export function extractAnnulusIVAndCNR(
     const finalY = refined ? 0.65 * masterYPx + 0.35 * candY : masterYPx;
     const finalSample = refined ? samplePlane(evalImg, finalX, finalY) : masterEval;
     const rawUnfiltered = samplePlane(img, finalX, finalY);
+
+    // Per-bias repeat-scan uncertainty from individual registered Scan 1 and Scan 2
+    const scan1Plane = frame.physicalAlignedScan1Na ?? frame.alignedScan1;
+    const scan2Plane = frame.physicalAlignedScan2Na ?? frame.alignedScan2;
+    let iDiffScan1: number | undefined;
+    let iDiffScan2: number | undefined;
+    let repeatErr: number | undefined;
+    if (scan1Plane && scan2Plane) {
+      const s1 = samplePlane(scan1Plane, finalX, finalY).iDiff;
+      const s2 = samplePlane(scan2Plane, finalX, finalY).iDiff;
+      iDiffScan1 = Number(s1.toFixed(4));
+      iDiffScan2 = Number(s2.toFixed(4));
+      repeatErr = Number((0.5 * Math.abs(s1 - s2)).toFixed(4));
+    }
+
+    const coreSaturatedFraction = frame.physicalAlignedNa
+      ? Number(rawUnfiltered.coreSatFrac.toFixed(4))
+      : undefined;
+    const bgSaturatedFraction = frame.physicalAlignedNa
+      ? Number(rawUnfiltered.bgSatFrac.toFixed(4))
+      : undefined;
+    const localSaturated = Boolean(
+      frame.physicalAlignedNa &&
+        (rawUnfiltered.coreSatFrac >= 0.01 || rawUnfiltered.bgSatFrac >= 0.01)
+    );
 
     track.push({
       biasV: frame.biasV,
@@ -1599,73 +1691,175 @@ export function extractAnnulusIVAndCNR(
       iBg: Number(rawUnfiltered.iBg.toFixed(4)),
       sigmaBg: Number(finalSample.sigmaBg.toFixed(4)),
       iDiff: Number(rawUnfiltered.iDiff.toFixed(4)),
+      iDiffScan1,
+      iDiffScan2,
+      repeatErr,
       cnr: Number(finalSample.cnr.toFixed(3)),
-      reliable: finalSample.cnr >= params.cnrThreshold,
+      reliable: finalSample.cnr >= params.cnrThreshold && !localSaturated,
       isSaturated: frame.isSaturated,
+      coreSaturatedFraction,
+      bgSaturatedFraction,
+      localSaturated,
     });
   }
 
   return { track, rawSpectrum, overlappingNeighborIds };
 }
 
+/** Solve a small m x m linear system A x = b via Gaussian elimination with partial pivoting. */
+function solveSmallLinearSystem(A: number[][], b: number[]): number[] | null {
+  const m = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let col = 0; col < m; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < m; r++) {
+      if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+    }
+    if (Math.abs(M[pivot][col]) < 1e-12) return null;
+    if (pivot !== col) {
+      const tmp = M[col];
+      M[col] = M[pivot];
+      M[pivot] = tmp;
+    }
+    const div = M[col][col];
+    for (let c = col; c <= m; c++) M[col][c] /= div;
+    for (let r = 0; r < m; r++) {
+      if (r === col) continue;
+      const factor = M[r][col];
+      for (let c = col; c <= m; c++) M[r][c] -= factor * M[col][c];
+    }
+  }
+  return M.map((row) => row[m]);
+}
+
 /**
- * Module 4A: Exact Savitzky-Golay polynomial smoothing and first derivative dI/dV
- * for uniform voltage grids (window = 5, 7, or 9, polynomial order = 2).
+ * Module 4A: Savitzky-Golay polynomial smoothing and first derivative dI/dV.
+ * Uses exact quadratic Savitzky-Golay kernels on uniform, unmasked voltage grids;
+ * automatically switches to tricube-weighted local polynomial regression (degree 2,
+ * falling back to degree 1 when sparse) for non-uniform grids, missing biases, or
+ * masked/saturated points so dI/dV stays exact and artifact-free.
  */
 export function computeSavGolDerivative(
   voltages: number[],
   values: number[],
-  windowSize: 5 | 7 | 9 = 5
+  windowSize: 5 | 7 | 9 = 5,
+  validMask?: boolean[]
 ): { smoothed: number[]; derivative: number[] } {
   const n = values.length;
   if (n < 3) {
+    if (n === 2 && Math.abs(voltages[1] - voltages[0]) > 1e-9) {
+      const slope = Number(((values[1] - values[0]) / (voltages[1] - voltages[0])).toFixed(5));
+      return { smoothed: [...values], derivative: [slope, slope] };
+    }
     return { smoothed: [...values], derivative: values.map(() => 0) };
   }
 
-  // Exact quadratic Savitzky-Golay smoothing and 1st-derivative kernels
-  const smoothKernels: Record<5 | 7 | 9, { c: number[]; norm: number }> = {
-    5: { c: [-3, 12, 17, 12, -3], norm: 35 },
-    7: { c: [-2, 3, 6, 7, 6, 3, -2], norm: 21 },
-    9: { c: [-21, 14, 39, 54, 59, 54, 39, 14, -21], norm: 231 },
-  };
-  // Exact 1st derivative kernels (for index ascending; multiplied by sign(dV))
-  const derivKernels: Record<5 | 7 | 9, { c: number[]; norm: number }> = {
-    5: { c: [-2, -1, 0, 1, 2], norm: 10 },
-    7: { c: [-3, -2, -1, 0, 1, 2, 3], norm: 28 },
-    9: { c: [-4, -3, -2, -1, 0, 1, 2, 3, 4], norm: 60 },
-  };
-
   const w: 5 | 7 | 9 = n >= windowSize ? windowSize : 5;
-  const half = (w - 1) >> 1;
-  const sk = smoothKernels[w];
-  const dk = derivKernels[w];
+  const hasMasked = Boolean(validMask && validMask.some((ok) => !ok));
+  const avgDv = (voltages[n - 1] - voltages[0]) / (n - 1);
+  const dvTol = Math.max(1e-4, Math.abs(avgDv) * 1e-3);
+  let isUniform = Math.abs(avgDv) > 1e-6 && !hasMasked && n >= w;
+  if (isUniform) {
+    for (let i = 1; i < n; i++) {
+      if (Math.abs(voltages[i] - voltages[i - 1] - avgDv) > dvTol) {
+        isUniform = false;
+        break;
+      }
+    }
+  }
 
-  const avgDv =
-    n > 1 ? (voltages[n - 1] - voltages[0]) / (n - 1) : 0.1;
-  const dv = Math.abs(avgDv) > 1e-6 ? avgDv : 0.1;
+  if (isUniform) {
+    // Exact quadratic Savitzky-Golay smoothing and 1st-derivative kernels
+    const smoothKernels: Record<5 | 7 | 9, { c: number[]; norm: number }> = {
+      5: { c: [-3, 12, 17, 12, -3], norm: 35 },
+      7: { c: [-2, 3, 6, 7, 6, 3, -2], norm: 21 },
+      9: { c: [-21, 14, 39, 54, 59, 54, 39, 14, -21], norm: 231 },
+    };
+    const derivKernels: Record<5 | 7 | 9, { c: number[]; norm: number }> = {
+      5: { c: [-2, -1, 0, 1, 2], norm: 10 },
+      7: { c: [-3, -2, -1, 0, 1, 2, 3], norm: 28 },
+      9: { c: [-4, -3, -2, -1, 0, 1, 2, 3, 4], norm: 60 },
+    };
 
+    const half = (w - 1) >> 1;
+    const sk = smoothKernels[w];
+    const dk = derivKernels[w];
+    const smoothed = new Array<number>(n);
+    const derivative = new Array<number>(n);
+
+    for (let i = 0; i < n; i++) {
+      let sAcc = 0;
+      let dAcc = 0;
+      for (let k = -half; k <= half; k++) {
+        const idx = i + k;
+        let val: number;
+        if (idx < 0) {
+          val = 2 * values[0] - values[Math.min(n - 1, -idx)];
+        } else if (idx >= n) {
+          val = 2 * values[n - 1] - values[Math.max(0, 2 * (n - 1) - idx)];
+        } else {
+          val = values[idx];
+        }
+        sAcc += val * sk.c[k + half];
+        dAcc += val * dk.c[k + half];
+      }
+      smoothed[i] = Number((sAcc / sk.norm).toFixed(5));
+      derivative[i] = Number((dAcc / (dk.norm * avgDv)).toFixed(5));
+    }
+
+    return { smoothed, derivative };
+  }
+
+  // Non-uniform grid / missing bias / masked-point fallback: local tricube-weighted polynomial fit
+  const validIndices: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!validMask || validMask[i]) validIndices.push(i);
+  }
+  const sourceIndices = validIndices.length > 0 ? validIndices : Array.from({ length: n }, (_, i) => i);
+  const kNeighbors = Math.min(sourceIndices.length, Math.max(windowSize, 3));
   const smoothed = new Array<number>(n);
   const derivative = new Array<number>(n);
 
   for (let i = 0; i < n; i++) {
-    let sAcc = 0;
-    let dAcc = 0;
-    for (let k = -half; k <= half; k++) {
-      // Linearly extrapolate edge indices to avoid boundary flattening
-      const idx = i + k;
-      let val: number;
-      if (idx < 0) {
-        val = 2 * values[0] - values[Math.min(n - 1, -idx)];
-      } else if (idx >= n) {
-        val = 2 * values[n - 1] - values[Math.max(0, 2 * (n - 1) - idx)];
-      } else {
-        val = values[idx];
+    const v0 = voltages[i];
+    const ranked = sourceIndices
+      .map((j) => ({ j, dist: Math.abs(voltages[j] - v0) }))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, kNeighbors);
+
+    const h = Math.max(ranked[ranked.length - 1].dist * 1.05, 1e-6);
+    const tryFit = (deg: number): number[] | null => {
+      const m = deg + 1;
+      const A = Array.from({ length: m }, () => new Array<number>(m).fill(0));
+      const b = new Array<number>(m).fill(0);
+      for (const { j, dist } of ranked) {
+        const t = Math.min(1, dist / h);
+        const wt = Math.pow(1 - t * t * t, 3);
+        const u = voltages[j] - v0;
+        const y = values[j];
+        const powers = [1];
+        for (let p = 1; p < m; p++) powers.push(powers[p - 1] * u);
+        for (let r = 0; r < m; r++) {
+          b[r] += wt * powers[r] * y;
+          for (let c = 0; c < m; c++) {
+            A[r][c] += wt * powers[r] * powers[c];
+          }
+        }
       }
-      sAcc += val * sk.c[k + half];
-      dAcc += val * dk.c[k + half];
+      return solveSmallLinearSystem(A, b);
+    };
+
+    const coeffs =
+      (ranked.length >= 3 ? tryFit(2) : null) ??
+      (ranked.length >= 2 ? tryFit(1) : null);
+
+    if (coeffs) {
+      smoothed[i] = Number(coeffs[0].toFixed(5));
+      derivative[i] = Number((coeffs[1] ?? 0).toFixed(5));
+    } else {
+      smoothed[i] = Number(values[ranked[0].j].toFixed(5));
+      derivative[i] = 0;
     }
-    smoothed[i] = Number((sAcc / sk.norm).toFixed(5));
-    derivative[i] = Number((dAcc / (dk.norm * dv)).toFixed(5));
   }
 
   return { smoothed, derivative };
@@ -1748,10 +1942,11 @@ export function clusterSpectralEntities(
   assignments: number[];
   coords2D: Array<[number, number]>;
   varianceExplained: [number, number];
+  silhouetteScore: number | null;
 } {
   const n = featureMatrix.length;
   if (n === 0) {
-    return { assignments: [], coords2D: [], varianceExplained: [0, 0] };
+    return { assignments: [], coords2D: [], varianceExplained: [0, 0], silhouetteScore: null };
   }
   const d = featureMatrix[0].length;
   const effK = Math.max(1, Math.min(k, n));
@@ -1902,11 +2097,121 @@ export function clusterSpectralEntities(
     }
   }
 
+  // Compute mean silhouette score in [-1, 1] when there are >= 2 non-empty clusters and n > effK
+  const activeClusters = new Set(assignments);
+  let silhouetteScore: number | null = null;
+  if (activeClusters.size >= 2 && n > activeClusters.size) {
+    let silSum = 0;
+    let validN = 0;
+    for (let i = 0; i < n; i++) {
+      const ci = assignments[i];
+      let intraSum = 0;
+      let intraCnt = 0;
+      const interSums = new Map<number, { sum: number; cnt: number }>();
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const dIJ = Math.sqrt(distSq(X[i], X[j]));
+        const cj = assignments[j];
+        if (cj === ci) {
+          intraSum += dIJ;
+          intraCnt++;
+        } else {
+          const entry = interSums.get(cj) ?? { sum: 0, cnt: 0 };
+          entry.sum += dIJ;
+          entry.cnt++;
+          interSums.set(cj, entry);
+        }
+      }
+      if (intraCnt === 0) {
+        // Singleton cluster has silhouette 0 by convention
+        validN++;
+        continue;
+      }
+      const aI = intraSum / intraCnt;
+      let bI = Infinity;
+      for (const entry of interSums.values()) {
+        const avg = entry.sum / entry.cnt;
+        if (avg < bI) bI = avg;
+      }
+      const denom = Math.max(aI, bI);
+      silSum += denom > 1e-12 ? (bI - aI) / denom : 0;
+      validN++;
+    }
+    silhouetteScore = validN > 0 ? Number((silSum / validN).toFixed(3)) : null;
+  }
+
   return {
     assignments,
     coords2D,
     varianceExplained: [Number(var1.toFixed(4)), Number(var2.toFixed(4))],
+    silhouetteScore,
   };
+}
+
+/**
+ * Estimate the semiconductor sub-gap bias window [vbmV, cbmV] from pristine terrace
+ * background current I_bg(V) by locating where |I_bg(V)| rises above a fraction of the
+ * band-edge current on the negative and positive bias sides. Falls back cleanly to
+ * [fallbackMinV, fallbackMaxV] when running on per-frame normalized PNGs or flat curves.
+ */
+export function estimateSubGapWindowFromTerrace(
+  voltages: number[],
+  terraceCurrentNa: number[],
+  fallbackMinV = -1.75,
+  fallbackMaxV = 0.90,
+  onsetFraction = 0.15
+): [number, number] {
+  if (voltages.length < 5 || voltages.length !== terraceCurrentNa.length) {
+    return [fallbackMinV, fallbackMaxV];
+  }
+  const pts = voltages
+    .map((v, i) => ({ v, absI: Math.abs(terraceCurrentNa[i]) }))
+    .sort((a, b) => a.v - b.v);
+
+  const negPts = pts.filter((p) => p.v < 0);
+  const posPts = pts.filter((p) => p.v > 0);
+  const maxNeg = negPts.reduce((m, p) => Math.max(m, p.absI), 0);
+  const maxPos = posPts.reduce((m, p) => Math.max(m, p.absI), 0);
+
+  if (maxNeg < 0.15 && maxPos < 0.15) {
+    return [fallbackMinV, fallbackMaxV];
+  }
+
+  // Walk outward from 0 V toward negative and positive bias until |I_bg| exceeds onsetFraction * peak
+  let vMin = fallbackMinV;
+  if (maxNeg >= 0.15) {
+    const negThresh = maxNeg * onsetFraction;
+    const negOut = [...negPts].sort((a, b) => b.v - a.v); // 0 -> -max
+    let found = false;
+    for (const p of negOut) {
+      if (p.absI >= negThresh) {
+        vMin = p.v;
+        found = true;
+        break;
+      }
+    }
+    if (!found) vMin = negPts[0].v;
+  }
+
+  let vMax = fallbackMaxV;
+  if (maxPos >= 0.15) {
+    const posThresh = maxPos * onsetFraction;
+    const posOut = [...posPts].sort((a, b) => a.v - b.v); // 0 -> +max
+    let found = false;
+    for (const p of posOut) {
+      if (p.absI >= posThresh) {
+        vMax = p.v;
+        found = true;
+        break;
+      }
+    }
+    if (!found) vMax = posPts[posPts.length - 1].v;
+  }
+
+  if (vMax - vMin < 0.4) {
+    return [fallbackMinV, fallbackMaxV];
+  }
+  return [Number(vMin.toFixed(2)), Number(vMax.toFixed(2))];
 }
 
 /**
@@ -1916,10 +2221,16 @@ export function clusterSpectralEntities(
  */
 export function detectInGapWindows(
   spectrum: SpectrumPoint[],
-  currentUnit: 'nA' | 'norm'
+  currentUnit: 'nA' | 'norm',
+  subGapMinV = -1.75,
+  subGapMaxV = 0.90
 ): InGapWindow[] {
   const sorted = [...spectrum].sort((a, b) => a.biasV - b.biasV);
-  const posRefPts = sorted.filter((p) => p.biasV >= 0.8 && p.reliable);
+  const gapMin = Math.min(subGapMinV, subGapMaxV);
+  const gapMax = Math.max(subGapMinV, subGapMaxV);
+  const gapSpan = Math.max(0.2, gapMax - gapMin);
+  const posRefCutoff = Math.max(0.2, gapMax - 0.1);
+  const posRefPts = sorted.filter((p) => p.biasV >= posRefCutoff && p.reliable);
   const posRefMean =
     posRefPts.length > 0
       ? posRefPts.reduce((s, p) => s + p.iDiff, 0) / posRefPts.length
@@ -1928,9 +2239,9 @@ export function detectInGapWindows(
   const minDiff = currentUnit === 'nA' ? 0.15 : 0.025;
   const minDidV = currentUnit === 'nA' ? 0.45 : 0.18;
 
-  // Identify indices inside [-1.75 V, +0.90 V] that show reliable in-gap contrast or dI/dV resonance
+  // Identify indices inside [gapMin, gapMax] that show reliable in-gap contrast or dI/dV resonance
   const activeFlags = sorted.map((pt, idx) => {
-    if (pt.biasV < -1.75 || pt.biasV > 0.90) return false;
+    if (pt.biasV < gapMin || pt.biasV > gapMax) return false;
     const mag = Math.abs(pt.iDiff);
     const inverted =
       posRefMean !== 0 &&
@@ -1954,8 +2265,8 @@ export function detectInGapWindows(
       !activeFlags[i] &&
       activeFlags[i - 1] &&
       activeFlags[i + 1] &&
-      sorted[i].biasV >= -1.75 &&
-      sorted[i].biasV <= 0.90 &&
+      sorted[i].biasV >= gapMin &&
+      sorted[i].biasV <= gapMax &&
       sorted[i].cnr >= 1.15
     ) {
       activeFlags[i] = true;
@@ -1995,12 +2306,13 @@ export function detectInGapWindows(
           ? 'moderate'
           : 'tentative';
 
+    const relPos = (centerV - gapMin) / gapSpan;
     let mechanism: string;
-    if (polarityInverted && centerV >= -1.1 && centerV <= 0.0) {
+    if (polarityInverted && relPos >= 0.25 && relPos <= 0.72) {
       mechanism = 'Polarity-inverted mid-gap impurity state (enhanced local tunneling)';
-    } else if (centerV < -1.1) {
+    } else if (relPos < 0.25) {
       mechanism = 'Valence-band-edge / shallow acceptor resonance';
-    } else if (centerV > 0.1) {
+    } else if (relPos > 0.72) {
       mechanism = 'Conduction-side sub-gap state / local barrier modulation';
     } else {
       mechanism = 'Localized mid-gap electronic state near Fermi level';
@@ -2301,6 +2613,20 @@ export function runCompletePipeline(
   const meanRepeatNoise =
     frames.reduce((s, f) => s + f.drift.repeatNoiseStd, 0) / Math.max(1, frames.length);
 
+  // Resolve sub-gap window [minV, maxV]: auto-estimate from terrace median I(V) on physical nA stacks if enabled
+  const activeSubGapWindow: [number, number] =
+    params.autoSubGapWindow && currentUnit === 'nA'
+      ? estimateSubGapWindowFromTerrace(
+          frames.map((f) => f.biasV),
+          frames.map((f) => (f.physicalAlignedNa ? medianOf(f.physicalAlignedNa) : 0)),
+          params.subGapMinV,
+          params.subGapMaxV
+        )
+      : [
+          Number(Math.min(params.subGapMinV, params.subGapMaxV).toFixed(2)),
+          Number(Math.max(params.subGapMinV, params.subGapMaxV).toFixed(2)),
+        ];
+
   // Stack-averaged topography plane (when raw IBW ZSensor/Height is present)
   let meanTopoPlane: Float32Array | null = null;
   if (hasTopography) {
@@ -2359,10 +2685,12 @@ export function runCompletePipeline(
 
     const voltages = rawSpectrum.map((s) => s.biasV);
     const iDiffs = rawSpectrum.map((s) => s.iDiff);
+    const validMask = rawSpectrum.map((s) => !s.localSaturated);
     const { smoothed, derivative } = computeSavGolDerivative(
       voltages,
       iDiffs,
-      params.savgolWindow
+      params.savgolWindow,
+      validMask
     );
 
     const epsDenom = currentUnit === 'nA' ? 0.5 : 0.15;
@@ -2405,7 +2733,12 @@ export function runCompletePipeline(
             ? 'depression'
             : 'flat';
 
-    const inGapWindows = detectInGapWindows(spectrum, currentUnit);
+    const inGapWindows = detectInGapWindows(
+      spectrum,
+      currentUnit,
+      activeSubGapWindow[0],
+      activeSubGapWindow[1]
+    );
     const morphology = computeDefectMorphology(
       activeMaster,
       size,
@@ -2496,13 +2829,26 @@ export function runCompletePipeline(
   });
 
   // MODULE 4B: Unsupervised Defect Taxonomy via Joint (Topography + Morphology + I-V + dI/dV) PCA + K-Means++
-  const topoWeight = currentUnit === 'nA' ? 2.5 : 0.35;
-  const featureMatrix: number[][] = [
-    ...defects.map((d) => [
-      ...d.spectrum.map((s) => s.iDiffSmooth),
-      ...d.spectrum.map((s) => s.dIdV * 0.25),
-      ...(hasTopography ? [(d.topoDeltaNm ?? 0) * topoWeight] : []),
-    ]),
+  // Each feature column is z-score normalized and each modality group is balanced by sqrt(weight / dim)
+  // so high-bias currents or vector length cannot drown out subtle mid-gap states, morphology, or topography.
+  const nBias = frames.length;
+  const rawGroups: Array<{
+    iDiff: number[];
+    dIdV: number[];
+    morph: number[];
+    topo: number[];
+  }> = [
+    ...defects.map((d) => ({
+      iDiff: d.spectrum.map((s) => (s.localSaturated ? 0 : s.iDiffSmooth * (s.reliable ? 1.0 : 0.35))),
+      dIdV: d.spectrum.map((s) => (s.localSaturated ? 0 : s.dIdV * (s.reliable ? 1.0 : 0.35))),
+      morph: [
+        d.morphology.fwhmNm,
+        d.morphology.aspectRatio,
+        d.morphology.eccentricity,
+        Math.log10(Math.max(0.01, d.morphology.rectificationRatio)),
+      ],
+      topo: hasTopography ? [d.topoDeltaNm ?? 0] : [],
+    })),
     ...terraceSamples.map((t) => {
       const voltages = frames.map((f) => f.biasV);
       const { smoothed, derivative } = computeSavGolDerivative(
@@ -2510,24 +2856,63 @@ export function runCompletePipeline(
         t.spectrum,
         params.savgolWindow
       );
-      return [
-        ...smoothed,
-        ...derivative.map((v) => v * 0.25),
-        ...(hasTopography ? [0] : []),
-      ];
+      return {
+        iDiff: smoothed,
+        dIdV: derivative,
+        morph: [0, 1.0, 0.0, 0.0],
+        topo: hasTopography ? [0] : [],
+      };
     }),
   ];
 
-  // For single-defect high-mag scans (Datasets 3 & 4), cap K=2 (Defect vs. Pristine Terrace)
-  const effectiveK = defects.length <= 1 ? Math.min(params.clusterK, 2) : params.clusterK;
+  const zScoreGroup = (rows: number[][], groupWeight: number): number[][] => {
+    const dim = rows[0]?.length ?? 0;
+    if (dim === 0) return rows.map(() => []);
+    const scale = Math.sqrt(groupWeight / dim);
+    const out = rows.map(() => new Array<number>(dim).fill(0));
+    for (let j = 0; j < dim; j++) {
+      let mean = 0;
+      for (let i = 0; i < rows.length; i++) mean += rows[i][j];
+      mean /= Math.max(1, rows.length);
+      let sq = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const diff = rows[i][j] - mean;
+        sq += diff * diff;
+      }
+      const std = Math.sqrt(sq / Math.max(1, rows.length));
+      for (let i = 0; i < rows.length; i++) {
+        out[i][j] = std > 1e-6 ? ((rows[i][j] - mean) / std) * scale : 0;
+      }
+    }
+    return out;
+  };
 
-  const { assignments, coords2D, varianceExplained } = clusterSpectralEntities(
+  const zIDiff = zScoreGroup(rawGroups.map((g) => g.iDiff), nBias > 0 ? 1.0 : 0);
+  const zDidV = zScoreGroup(rawGroups.map((g) => g.dIdV), nBias > 0 ? 0.7 : 0);
+  const zMorph = zScoreGroup(rawGroups.map((g) => g.morph), 0.6);
+  const zTopo = zScoreGroup(rawGroups.map((g) => g.topo), hasTopography ? 0.5 : 0);
+
+  const featureMatrix: number[][] = rawGroups.map((_, i) => [
+    ...zIDiff[i],
+    ...zDidV[i],
+    ...zMorph[i],
+    ...zTopo[i],
+  ]);
+
+  // For single-defect high-mag scans (Datasets 3 & 4), cap K=2 (Defect vs. Pristine Terrace)
+  const totalEntities = defects.length + terraceSamples.length;
+  const effectiveK =
+    defects.length <= 1
+      ? Math.min(params.clusterK, 2)
+      : Math.max(2, Math.min(params.clusterK, Math.max(2, totalEntities)));
+
+  const { assignments, coords2D, varianceExplained, silhouetteScore } = clusterSpectralEntities(
     featureMatrix,
     effectiveK
   );
 
   // Assign cluster coordinates & physical species labels based on joint topography + electronic signatures
-  const clusterColors = ['#1D4E89', '#0F766E', '#C4452B'];
+  const clusterColors = ['#1D4E89', '#0F766E', '#C4452B', '#B4690E', '#6D3B8E'];
   const clusterGroups = new Map<
     number,
     {
@@ -2661,12 +3046,14 @@ export function runCompletePipeline(
     saturatedFrameCount,
     meanRepeatNoise: Number(meanRepeatNoise.toFixed(4)),
     sweepOrder,
+    activeSubGapWindow,
     frames,
     masterMaps,
     defects,
     terraceSamples,
     clusters,
     pcaVarianceExplained: varianceExplained,
+    clusterSilhouette: silhouetteScore,
     computeTimeMs: Math.max(1, Math.round(t1 - t0)),
   };
 }
