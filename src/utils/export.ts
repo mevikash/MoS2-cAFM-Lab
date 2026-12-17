@@ -154,10 +154,13 @@ Reproducible 4-module computer vision and spectroscopy framework for raw **Igor 
 3. **Global Master Map & Unsupervised Tracking** (\`src/detection.py\`): Collapses the aligned 3D stack I(x, y, V) via pixel-wise Std. Dev, Max-Min Range, and PCA spatial loadings, then segments defect centroids via Difference-of-Gaussians (DoG).
 4. **Concentric Annulus I-V, dI/dV LDOS & Joint Classification** (\`src/spectroscopy.py\`): Extracts physical local I_diff(V) in nA, flags low-CNR bandgap regions (CNR < ${params.cnrThreshold.toFixed(1)}), computes Savitzky-Golay dI/dV mid-gap resonances, and classifies defects jointly from topography + I-V + dI/dV.
 
-## Quickstart (Raw .ibw Directory)
+## Quickstart
 \`\`\`bash
 pip install -r requirements.txt
+# Raw .ibw files (recommended, physical nA + topography fallback)
 python run_pipeline.py --ibw_dir "./ML-SPM Hackathon 3 Sets/Dataset 1/IBW" --out_dir ./results
+# Reference PNG fallback
+python run_pipeline.py --data_dir "./ML-SPM Hackathon 3 Sets/Dataset 1/Images" --out_dir ./results
 \`\`\`
 `,
     },
@@ -225,6 +228,34 @@ def infer_bias_from_file_number(file_num: int) -> Optional[Tuple[str, float, flo
     return None
 
 
+BIAS_NOTE_KEYS = (
+    "SurfaceBias",
+    "SampleBias",
+    "Bias",
+    "BiasVoltage",
+    "TipBias",
+    "SampleVoltage",
+    "AppliedBias",
+    "OrcaBias",
+    "Vbias",
+)
+
+
+def infer_bias_from_note(note: Dict[str, str]) -> Optional[float]:
+    lower_map = {k.lower(): v for k, v in note.items()}
+    for key in BIAS_NOTE_KEYS:
+        raw = lower_map.get(key.lower())
+        if raw is None:
+            continue
+        try:
+            val = float(raw)
+        except ValueError:
+            continue
+        if np.isfinite(val) and abs(val) <= 20.0:
+            return 0.0 if abs(val) < 1e-6 else round(val, 3)
+    return None
+
+
 def load_ibw_file(path: str | Path) -> Dict:
     ibw = binarywave.load(str(path))
     wave = ibw["wave"]
@@ -238,24 +269,37 @@ def load_ibw_file(path: str | Path) -> Dict:
 
     # Locate Current (Trace) and ZSensor/Height (Trace) against dimension labels
     cur_idx = next((i for i, l in enumerate(labels) if "current" in l.lower() and "trace" in l.lower() and "retrace" not in l.lower()), 6)
-    topo_idx = next((i for i, l in enumerate(labels) if "zsensor" in l.lower() and "trace" in l.lower() and "retrace" not in l.lower()), 4)
+    topo_idx = next((i for i, l in enumerate(labels) if "zsensor" in l.lower() and "trace" in l.lower() and "retrace" not in l.lower()), -1)
+    if topo_idx < 0:
+        topo_idx = next((i for i, l in enumerate(labels) if "height" in l.lower() and "trace" in l.lower() and "retrace" not in l.lower()), 4)
 
     current_a = data[:, :, cur_idx]
     topo_m = data[:, :, topo_idx] if topo_idx < data.shape[2] else None
     sat_frac = float(np.mean(np.abs(current_a) >= SATURATION_LIMIT_A))
 
-    scan_size_m = float(note.get("FastScanSize", note.get("ScanSize", "8.5e-8")))
-    fov_nm = scan_size_m * 1e9 if scan_size_m < 1e-3 else scan_size_m
-
     m = re.search(r"(\\d{2,5})(?=\\.ibw$)", Path(path).name, re.IGNORECASE)
     file_num = int(m.group(1)) if m else None
     sched = infer_bias_from_file_number(file_num) if file_num is not None else None
-    bias_v = float(note["SurfaceBias"]) if "SurfaceBias" in note else (sched[1] if sched else 0.0)
+
+    default_fov = sched[2] if sched else 85.0
+    fov_nm = default_fov
+    raw_size = note.get("FastScanSize", note.get("ScanSize", note.get("SlowScanSize")))
+    if raw_size is not None:
+        try:
+            scan_size_val = float(raw_size)
+            if np.isfinite(scan_size_val) and scan_size_val > 0:
+                fov_nm = scan_size_val * 1e9 if scan_size_val < 1e-3 else scan_size_val
+        except ValueError:
+            pass
+
+    note_bias = infer_bias_from_note(note)
 
     return {
         "filename": Path(path).name,
         "file_number": file_num,
-        "bias_V": bias_v,
+        "note_bias_V": note_bias,
+        "sched": sched,
+        "bias_V": note_bias if note_bias is not None else (sched[1] if sched else 0.0),
         "fov_nm": round(fov_nm, 2),
         "labels": labels,
         "current_nA": current_a * 1e9,
@@ -267,11 +311,28 @@ def load_ibw_file(path: str | Path) -> Dict:
 
 
 def load_ibw_pairs(ibw_dir: str | Path) -> Tuple[List[Dict], float]:
+    records = [load_ibw_file(p) for p in sorted(Path(ibw_dir).glob("*.ibw"))]
+    if not records:
+        raise FileNotFoundError(f"No .ibw files found in {ibw_dir}")
+
+    # Only trust wave-note bias when it actually varies across the sweep;
+    # otherwise fall back to the UC Merced Hackathon 3 file-number schedule.
+    note_biases = [r["note_bias_V"] for r in records if r["note_bias_V"] is not None]
+    preset_hits = sum(1 for r in records if r["sched"] is not None)
+    has_preset = preset_hits >= max(1, int(len(records) * 0.6))
+    min_distinct = max(2, len(records) // 4) if has_preset else 2
+    use_note_bias = len(note_biases) == len(records) and (len(records) == 1 or len(set(note_biases)) >= min_distinct)
+
     grouped: Dict[float, List[Dict]] = {}
-    fov_nm = 85.0
-    for path in sorted(Path(ibw_dir).glob("*.ibw")):
-        rec = load_ibw_file(path)
-        fov_nm = rec["fov_nm"]
+    fov_nm = records[0]["fov_nm"]
+    for idx, rec in enumerate(records):
+        if use_note_bias and rec["note_bias_V"] is not None:
+            bias_v = rec["note_bias_V"]
+        elif rec["sched"] is not None:
+            bias_v = rec["sched"][1]
+        else:
+            bias_v = round(2.0 - (idx // 2) * 0.1, 3)
+        rec["bias_V"] = 0.0 if abs(bias_v) < 1e-6 else bias_v
         grouped.setdefault(rec["bias_V"], []).append(rec)
 
     pairs = []
@@ -281,6 +342,7 @@ def load_ibw_pairs(ibw_dir: str | Path) -> Tuple[List[Dict], float]:
         s2 = scans[1]["current_nA"] if len(scans) > 1 else s1
         pairs.append({
             "bias_V": bias_v,
+            "scan_index": scans[0]["file_number"] or 0,
             "scan1": s1,
             "scan2": s2,
             "topo1": scans[0]["topo_nm"],
@@ -304,7 +366,7 @@ from PIL import Image
 
 # Exact matplotlib figure axes bounding box for 707x729 exported MoS2 PNGs
 MATPLOTLIB_BOX = (126, 52, 693, 619)  # (left, upper, right, lower)
-FOV_NM = 86.0
+FOV_NM = 85.0
 
 FILENAME_RE = re.compile(r"(\\d+)__(pos|neg)(\\d+)p(\\d+)V", re.IGNORECASE)
 
@@ -366,11 +428,13 @@ from scipy.ndimage import gaussian_filter, shift as ndi_shift
 from skimage.registration import phase_cross_correlation
 
 
-def destripe_horizontal(img: np.ndarray) -> np.ndarray:
-    """0th-order SPM fast-scan line leveling using per-row median subtraction."""
+def destripe_horizontal(img: np.ndarray, clamp_unit: bool = True) -> np.ndarray:
+    """0th-order SPM fast-scan line leveling using per-row median subtraction.
+    Set clamp_unit=False for physical-unit arrays (e.g. nA current or nm topography)."""
     global_med = np.median(img)
     row_meds = np.median(img, axis=1, keepdims=True)
-    return np.clip(img + (global_med - row_meds), 0.0, 1.0)
+    leveled = img + (global_med - row_meds)
+    return np.clip(leveled, 0.0, 1.0) if clamp_unit else leveled
 
 
 def contrast_envelope(img: np.ndarray, sigma: float = 2.2) -> Tuple[np.ndarray, float]:
@@ -385,18 +449,22 @@ def contrast_envelope(img: np.ndarray, sigma: float = 2.2) -> Tuple[np.ndarray, 
 
 def register_stack(
     pairs: List[Dict],
-    fov_nm: float = 86.0,
+    fov_nm: float = 85.0,
     destripe: bool = ${params.destripe ? 'True' : 'False'},
     min_signal_strength: float = 3.1,
+    is_physical: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, List[Dict]]:
-    """Perform intra-voltage pairing and inter-voltage progressive registration."""
+    """Perform intra-voltage pairing and inter-voltage progressive registration
+    with optional ZSensor/Height topography fallback across low-contrast gaps."""
     size = pairs[0]["scan1"].shape[0]
     nm_per_px = fov_nm / size
+    clamp_unit = not is_physical
     averaged_frames, envelopes, strengths, drift_log = [], [], [], []
+    topo_envelopes, topo_strengths = [], []
 
     for p in pairs:
-        s1 = destripe_horizontal(p["scan1"]) if destripe else p["scan1"].copy()
-        s2 = destripe_horizontal(p["scan2"]) if destripe else p["scan2"].copy()
+        s1 = destripe_horizontal(p["scan1"], clamp_unit=clamp_unit) if destripe else p["scan1"].copy()
+        s2 = destripe_horizontal(p["scan2"], clamp_unit=clamp_unit) if destripe else p["scan2"].copy()
         e1, str1 = contrast_envelope(s1)
         e2, _ = contrast_envelope(s2)
 
@@ -405,6 +473,7 @@ def register_stack(
             s2_aligned = ndi_shift(s2, shift=shift_rc, mode="nearest")
             intra_dy_nm, intra_dx_nm = float(shift_rc[0] * nm_per_px), float(shift_rc[1] * nm_per_px)
         else:
+            shift_rc = np.zeros(2, dtype=np.float64)
             s2_aligned = s2
             intra_dy_nm, intra_dx_nm = 0.0, 0.0
 
@@ -413,6 +482,20 @@ def register_stack(
         averaged_frames.append(avg)
         envelopes.append(env)
         strengths.append(sig)
+
+        t1 = p.get("topo1")
+        t2 = p.get("topo2")
+        if t1 is not None:
+            t2_aligned = ndi_shift(t2, shift=shift_rc, mode="nearest") if (t2 is not None and str1 >= min_signal_strength) else (t2 if t2 is not None else t1)
+            t_avg = 0.5 * (t1 + t2_aligned)
+            t_leveled = destripe_horizontal(t_avg, clamp_unit=False)
+            t_env, t_sig = contrast_envelope(t_leveled)
+            topo_envelopes.append(t_env)
+            topo_strengths.append(t_sig)
+        else:
+            topo_envelopes.append(None)
+            topo_strengths.append(0.0)
+
         drift_log.append({
             "bias_V": p["bias_V"],
             "intra_dx_nm": intra_dx_nm,
@@ -424,18 +507,30 @@ def register_stack(
     n = len(averaged_frames)
     anchor_idx = int(np.argmax(strengths[: min(5, n)]))
     ref_template = envelopes[anchor_idx].copy()
+    ref_topo = topo_envelopes[anchor_idx].copy() if topo_envelopes[anchor_idx] is not None else None
     shifts_rc = np.zeros((n, 2), dtype=np.float64)
     reliable = np.zeros(n, dtype=bool)
+    reg_sources = ["interpolated"] * n
     reliable[anchor_idx] = True
+    reg_sources[anchor_idx] = "current"
+    max_jump = size * (0.6 if fov_nm <= 20 else 0.22)
 
     for i in range(n):
         if i == anchor_idx:
             continue
         if strengths[i] >= min_signal_strength:
             delta_rc, _, _ = phase_cross_correlation(ref_template, envelopes[i], upsample_factor=10)
-            if np.hypot(delta_rc[0], delta_rc[1]) <= 16.0:
+            if np.hypot(delta_rc[0], delta_rc[1]) <= max_jump:
                 shifts_rc[i] = delta_rc
                 reliable[i] = True
+                reg_sources[i] = "current"
+                continue
+        if ref_topo is not None and topo_envelopes[i] is not None and topo_strengths[i] >= 2.6:
+            delta_rc, _, _ = phase_cross_correlation(ref_topo, topo_envelopes[i], upsample_factor=10)
+            if np.hypot(delta_rc[0], delta_rc[1]) <= max_jump:
+                shifts_rc[i] = delta_rc
+                reliable[i] = True
+                reg_sources[i] = "topography"
 
     # Linearly interpolate drift across low-contrast bandgap frames
     idx_all = np.arange(n)
@@ -450,6 +545,7 @@ def register_stack(
         aligned_stack[i] = ndi_shift(averaged_frames[i], shift=shifts_rc[i], mode="nearest")
         drift_log[i]["cum_dy_nm"] = float(-shifts_rc[i, 0] * nm_per_px)
         drift_log[i]["cum_dx_nm"] = float(-shifts_rc[i, 1] * nm_per_px)
+        drift_log[i]["registration_source"] = reg_sources[i]
         drift_log[i]["interpolated"] = bool(not reliable[i])
 
     return aligned_stack, voltages, drift_log
@@ -488,7 +584,7 @@ def build_master_maps(aligned_stack: np.ndarray) -> Dict[str, np.ndarray]:
 
 def detect_defects_dog(
     master_map: np.ndarray,
-    fov_nm: float = 86.0,
+    fov_nm: float = 85.0,
     threshold_sigma: float = ${params.detectionThresholdSigma.toFixed(1)},
     min_sep_nm: float = ${params.minDefectSeparationNm.toFixed(1)},
 ) -> List[Dict]:
@@ -548,7 +644,7 @@ def extract_defect_spectra(
     aligned_stack: np.ndarray,
     voltages: np.ndarray,
     defects: List[Dict],
-    fov_nm: float = 86.0,
+    fov_nm: float = 85.0,
     r1_nm: float = ${params.r1CoreNm.toFixed(1)},
     r2_nm: float = ${params.r2InnerNm.toFixed(1)},
     r3_nm: float = ${params.r3OuterNm.toFixed(1)},
@@ -634,6 +730,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import pandas as pd
+from src.ibw_loader import load_ibw_pairs
 from src.io_loader import FOV_NM, load_scan_pairs
 from src.registration import register_stack
 from src.detection import build_master_maps, detect_defects_dog
@@ -642,18 +739,29 @@ from src.spectroscopy import extract_defect_spectra, cluster_defect_species
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="MoS2 cAFM Defect Tracker Pipeline")
-    parser.add_argument("--data_dir", type=Path, required=True, help="Directory of MoS2 PNG scans")
+    src_group = parser.add_mutually_exclusive_group(required=True)
+    src_group.add_argument("--ibw_dir", type=Path, help="Directory of raw Asylum Research .ibw scans")
+    src_group.add_argument("--data_dir", type=Path, help="Directory of reference MoS2 PNG scans")
+    parser.add_argument("--fov_nm", type=float, default=None, help="Optional FOV override in nm")
     parser.add_argument("--out_dir", type=Path, default=Path("results"), help="Output directory")
     args = parser.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    pairs = load_scan_pairs(args.data_dir)
-    aligned, voltages, drift_log = register_stack(pairs, fov_nm=FOV_NM)
+    is_physical = args.ibw_dir is not None
+    if is_physical:
+        pairs, fov_nm = load_ibw_pairs(args.ibw_dir)
+    else:
+        pairs = load_scan_pairs(args.data_dir)
+        fov_nm = FOV_NM
+    if args.fov_nm is not None:
+        fov_nm = args.fov_nm
+
+    aligned, voltages, drift_log = register_stack(pairs, fov_nm=fov_nm, is_physical=is_physical)
     pd.DataFrame(drift_log).to_csv(args.out_dir / "drift_trajectory.csv", index=False)
 
     master = build_master_maps(aligned)
-    defects = detect_defects_dog(master["${params.masterProjection}"], fov_nm=FOV_NM)
-    spectra = extract_defect_spectra(aligned, voltages, defects, fov_nm=FOV_NM)
+    defects = detect_defects_dog(master["${params.masterProjection}"], fov_nm=fov_nm)
+    spectra = extract_defect_spectra(aligned, voltages, defects, fov_nm=fov_nm)
     spectra = cluster_defect_species(spectra)
 
     rows = []
@@ -668,10 +776,12 @@ def main() -> None:
                 "dIdV": s["dIdV"][idx],
                 "CNR": s["CNR"][idx],
                 "reliable": s["reliable"][idx],
+                "is_saturated": bool(pairs[idx].get("is_saturated", False)),
                 "cluster_id": s.get("cluster_id", 0),
             })
     pd.DataFrame(rows).to_csv(args.out_dir / "defect_spectra_summary.csv", index=False)
-    print(f"Processed {len(pairs)} biases, detected {len(spectra)} defects -> {args.out_dir}")
+    unit = "nA" if is_physical else "norm"
+    print(f"Processed {len(pairs)} biases ({unit}, FOV={fov_nm:.1f} nm), detected {len(spectra)} defects -> {args.out_dir}")
 
 
 if __name__ == "__main__":

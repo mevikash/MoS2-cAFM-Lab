@@ -102,7 +102,8 @@ export function medianOf(values: ArrayLike<number>): number {
 export function destripeHorizontal(
   src: Float32Array,
   size: number,
-  preserveBroadFeatures = false
+  preserveBroadFeatures = false,
+  clampUnit = true
 ): Float32Array {
   const out = new Float32Array(src.length);
   const globalMed = medianOf(src);
@@ -118,7 +119,7 @@ export function destripeHorizontal(
       const delta = globalMed - rowMed;
       for (let x = 0; x < size; x++) {
         const v = src[offset + x] + delta;
-        out[offset + x] = v < 0 ? 0 : v > 1 ? 1 : v;
+        out[offset + x] = clampUnit ? (v < 0 ? 0 : v > 1 ? 1 : v) : v;
       }
     }
     return out;
@@ -129,6 +130,7 @@ export function destripeHorizontal(
   const sortedSrc = new Float32Array(src);
   sortedSrc.sort();
   const refBg = sortedSrc[Math.floor(sortedSrc.length * 0.58)] ?? globalMed;
+  const srcSpan = Math.max(sortedSrc[sortedSrc.length - 1] - sortedSrc[0], 1e-12);
 
   // Coarse 2D smoothed map to mask out large low-frequency defect blobs before estimating per-row offset
   const coarse = gaussianBlur2D(src, size, Math.max(4.0, size * 0.05));
@@ -137,7 +139,8 @@ export function destripeHorizontal(
   const sortedDevs = new Float32Array(coarseDevs);
   sortedDevs.sort();
   // Pixels in the top 38% of coarse deviation are excluded from row-baseline estimation
-  const devCutoff = Math.max(0.03, sortedDevs[Math.floor(sortedDevs.length * 0.62)]);
+  const minCutoff = clampUnit ? 0.03 : srcSpan * 0.03;
+  const devCutoff = Math.max(minCutoff, sortedDevs[Math.floor(sortedDevs.length * 0.62)]);
 
   const rowBgVals: number[] = [];
   for (let y = 0; y < size; y++) {
@@ -163,7 +166,7 @@ export function destripeHorizontal(
     const delta = refBg - rowMed;
     for (let x = 0; x < size; x++) {
       const v = src[offset + x] + delta;
-      out[offset + x] = v < 0 ? 0 : v > 1 ? 1 : v;
+      out[offset + x] = clampUnit ? (v < 0 ? 0 : v > 1 ? 1 : v) : v;
     }
   }
   return out;
@@ -692,7 +695,7 @@ export function registerVoltageStack(
     let topoEnvelope: Float32Array | undefined;
     let topoStrength = 0;
     if (topoAveraged) {
-      const leveledTopo = destripeHorizontal(topoAveraged, size, isHighMag);
+      const leveledTopo = destripeHorizontal(topoAveraged, size, isHighMag, false);
       const tEnv = buildContrastEnvelope(leveledTopo, size, envSigma);
       topoEnvelope = tEnv.envelope;
       topoStrength = tEnv.signalStrength;
@@ -974,7 +977,7 @@ export function registerVoltageStack(
  * - PCA PC1 spatial loading via exact power iteration
  * - Multi-scale Difference-of-Gaussians (DoG) anomaly projection
  */
-export function computeMasterMaps(frames: AlignedBiasFrame[]): MasterMaps {
+export function computeMasterMaps(frames: AlignedBiasFrame[], fovNm?: number): MasterMaps {
   const size = frames[0].size;
   const nPix = size * size;
   const nV = frames.length;
@@ -993,18 +996,35 @@ export function computeMasterMaps(frames: AlignedBiasFrame[]): MasterMaps {
   const stdMap = new Float32Array(nPix);
   const rangeMap = new Float32Array(nPix);
 
-  // Estimate per-frame valid-overlap bounds (excluding extrapolated border strips under large drift)
-  // Using approximate fovNm inferred from max drift ratio when available, or direct border constancy check
-  const validMasks: Uint8Array[] = frames.map((f, vIdx) => {
+  // Compute exact per-frame valid-overlap bounds (excluding extrapolated border strips under drift)
+  const validMasks: Uint8Array[] = frames.map((f) => {
     const mask = new Uint8Array(nPix);
-    // Detect constant border-replicated strips along edges from shiftImageBilinear
+    if (fovNm !== undefined && fovNm > 0) {
+      const nmPerPx = fovNm / size;
+      const shiftX = -f.drift.cumDxNm / nmPerPx;
+      const shiftY = -f.drift.cumDyNm / nmPerPx;
+      const x0 = Math.max(0, Math.ceil(shiftX));
+      const x1 = Math.min(size - 1, Math.floor(size - 1 + shiftX));
+      const y0 = Math.max(0, Math.ceil(shiftY));
+      const y1 = Math.min(size - 1, Math.floor(size - 1 + shiftY));
+      if (x0 <= x1 && y0 <= y1) {
+        for (let y = y0; y <= y1; y++) {
+          const row = y * size;
+          for (let x = x0; x <= x1; x++) {
+            mask[row + x] = 1;
+          }
+        }
+      }
+      return mask;
+    }
+
+    // Fallback when fovNm is omitted by a direct caller: detect clamped border plateaus
     const raw = f.aligned;
     const isShifted = Math.abs(f.drift.cumDxNm) > 0.05 || Math.abs(f.drift.cumDyNm) > 0.05;
     if (!isShifted) {
       mask.fill(1);
       return mask;
     }
-    // Check horizontal and vertical clamped border plateaus on raw aligned frame
     let leftCut = 0;
     while (leftCut < size - 4 && Math.abs(raw[Math.floor(size / 2) * size + leftCut] - raw[Math.floor(size / 2) * size + leftCut + 1]) < 1e-6) {
       leftCut++;
@@ -1021,17 +1041,12 @@ export function computeMasterMaps(frames: AlignedBiasFrame[]): MasterMaps {
     while (botCut > 4 && Math.abs(raw[botCut * size + Math.floor(size / 2)] - raw[(botCut - 1) * size + Math.floor(size / 2)]) < 1e-6) {
       botCut--;
     }
-    const x0 = leftCut;
-    const x1 = rightCut;
-    const y0 = topCut;
-    const y1 = botCut;
-    for (let y = y0; y <= y1; y++) {
+    for (let y = topCut; y <= botCut; y++) {
       const row = y * size;
-      for (let x = x0; x <= x1; x++) {
+      for (let x = leftCut; x <= rightCut; x++) {
         mask[row + x] = 1;
       }
     }
-    void vIdx;
     return mask;
   });
 
@@ -1656,8 +1671,17 @@ export function computeSavGolDerivative(
   return { smoothed, derivative };
 }
 
-/** Detect prominent mid-gap state onset/peaks in |dI/dV| within |V| <= 1.8 V. */
-function detectInGapPeaks(spectrum: SpectrumPoint[]): InGapPeak[] {
+/** Detect prominent mid-gap state onset/peaks in |dI/dV| within |V| <= 1.85 V. */
+export function detectInGapPeaks(
+  spectrum: SpectrumPoint[],
+  currentUnit: 'nA' | 'norm' = 'norm'
+): InGapPeak[] {
+  if (spectrum.length < 3) return [];
+  const absFloor = currentUnit === 'nA' ? 0.35 : 0.22;
+  const mags = spectrum.map((s) => Math.abs(s.dIdV));
+  const medMag = medianOf(mags);
+  const threshold = Math.max(absFloor, medMag * 1.5);
+
   const peaks: InGapPeak[] = [];
   for (let i = 1; i < spectrum.length - 1; i++) {
     const pt = spectrum[i];
@@ -1671,7 +1695,7 @@ function detectInGapPeaks(spectrum: SpectrumPoint[]): InGapPeak[] {
     const prevMag = Math.abs(spectrum[i - 1].dIdV);
     const nextMag = Math.abs(spectrum[i + 1].dIdV);
 
-    if (mag > prevMag && mag >= nextMag && mag > 0.22) {
+    if (mag > prevMag && mag >= nextMag && mag > threshold) {
       const polarity: 'positive' | 'negative' = pt.biasV >= 0 ? 'positive' : 'negative';
       peaks.push({
         biasV: pt.biasV,
@@ -2223,7 +2247,7 @@ export function runCompletePipeline(
   const frames = registerVoltageStack(pairs, fovNm, params);
 
   // MODULE 2: Master Maps & Unsupervised Defect Detection
-  const masterMaps = computeMasterMaps(frames);
+  const masterMaps = computeMasterMaps(frames, fovNm);
   const activeMaster = masterMaps[params.masterProjection];
   const autoCandidates = detectDefectsDoG(
     activeMaster,
@@ -2409,7 +2433,7 @@ export function runCompletePipeline(
       spectrum,
       reliableCount,
       unreliableRanges: computeUnreliableRanges(spectrum),
-      inGapPeaks: detectInGapPeaks(spectrum),
+      inGapPeaks: detectInGapPeaks(spectrum, currentUnit),
       inGapWindows,
       morphology,
       maxCnr: Number(maxCnr.toFixed(2)),

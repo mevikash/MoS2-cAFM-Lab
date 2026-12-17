@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { BUNDLED_DATASETS } from '../data/manifest';
+import { phaseCrossCorrelation2D } from '../pipeline/dsp';
 import {
   DEFAULT_ASYLUM_CHANNELS,
   HACKATHON_DATASET_PRESETS,
@@ -125,6 +126,20 @@ export function IbwStudioView({
       retraceChannelMeta: partnerIdx >= 0 ? activeWave.channels[partnerIdx] : null,
     };
   }, [activeWave, safeChannelIdx]);
+
+  const retraceOffset = useMemo(() => {
+    if (!compareRetrace || !activeWave || !displayPlane || !retracePlane) return null;
+    if (activeWave.rows !== activeWave.cols) return null;
+    const size = activeWave.rows;
+    const maxShiftPx = Math.max(4, Math.round(size * 0.08));
+    const corr = phaseCrossCorrelation2D(displayPlane, retracePlane, size, maxShiftPx);
+    const nmPerPx = activeWave.scanSizeNm / size;
+    return {
+      dxNm: corr.dx * nmPerPx,
+      dyNm: corr.dy * nmPerPx,
+      quality: corr.quality,
+    };
+  }, [compareRetrace, activeWave, displayPlane, retracePlane]);
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -529,7 +544,11 @@ export function IbwStudioView({
                           colormap={channelColormap}
                           biasIndex={0}
                           title={`${retraceChannelMeta.canonicalName} (${retraceChannelMeta.unit})`}
-                          subtitle="Opposite scan direction · piezo hysteresis check"
+                          subtitle={
+                            retraceOffset && retraceOffset.quality >= 0.2
+                              ? `Hysteresis offset: Δx ${retraceOffset.dxNm >= 0 ? '+' : ''}${retraceOffset.dxNm.toFixed(2)} nm, Δy ${retraceOffset.dyNm >= 0 ? '+' : ''}${retraceOffset.dyNm.toFixed(2)} nm`
+                              : 'Opposite scan direction · piezo hysteresis check'
+                          }
                           defects={[]}
                           selectedDefectId={null}
                           onSelectDefect={() => {}}
